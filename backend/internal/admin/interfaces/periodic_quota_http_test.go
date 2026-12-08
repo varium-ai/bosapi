@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -53,6 +54,33 @@ func TestPeriodicQuotaResetScope(t *testing.T) {
 			}
 			if stub.periodicCalls != calls || stub.periodicKey != tt.key || stub.periodicOrg != tt.scope || stub.periodicPeriod != tt.wantPeriod {
 				t.Fatalf("calls=%d key=%d organization=%d period=%q", stub.periodicCalls, stub.periodicKey, stub.periodicOrg, stub.periodicPeriod)
+			}
+		})
+	}
+}
+
+func TestUpdateKeyExplicitCalendarCycles(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, useCalendar := range []bool{false, true} {
+		t.Run(fmt.Sprint(useCalendar), func(t *testing.T) {
+			stub := &adminKeyServiceStub{}
+			router := gin.New()
+			router.Use(func(ctx *gin.Context) {
+				ctx.Set("identity", httpapi.Claims{Role: "org_admin", OrganizationID: 3, UserID: 1})
+			})
+			NewAdminKeyHandler(stub).RegisterRoutes(router.Group("/admin"))
+			body := fmt.Sprintf(`{"name":"renamed","quota_reset_start_at":null,"use_calendar_quota_cycles":%t}`, useCalendar)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/admin/keys/7", bytes.NewBufferString(body)))
+			if response.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+			if stub.updatedOrg != 3 {
+				t.Fatalf("organization scope=%d", stub.updatedOrg)
+			}
+			flag, supplied := stub.updated["use_calendar_quota_cycles"]
+			if supplied != useCalendar || useCalendar && flag != true {
+				t.Fatalf("updates=%v", stub.updated)
 			}
 		})
 	}

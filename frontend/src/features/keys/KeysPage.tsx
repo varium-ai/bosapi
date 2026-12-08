@@ -366,9 +366,7 @@ export const KeysPage: React.FC = () => {
       orgsData?.find(org => org.id === organizationId)?.name ||
       String(organizationId);
     setPeriodicResetPeriod('all');
-    setPeriodicResetTarget(
-      record ? { keyId: record.id, name } : { organizationId, name },
-    );
+    setPeriodicResetTarget(record ? { keyId: record.id, name } : { organizationId, name });
   };
 
   const resetMutation = useMutation({
@@ -398,6 +396,7 @@ export const KeysPage: React.FC = () => {
         quota_amount: values.quota_amount ?? null,
         quota_tokens: values.quota_tokens ?? null,
         quota_reset_start_at: values.quota_reset_start_at ?? null,
+        use_calendar_quota_cycles: values.use_calendar_quota_cycles ?? false,
         daily_quota_amount: values.daily_quota_amount ?? null,
         weekly_quota_amount: values.weekly_quota_amount ?? null,
         monthly_quota_amount: values.monthly_quota_amount ?? null,
@@ -488,6 +487,7 @@ export const KeysPage: React.FC = () => {
       quota_amount: record.quota_amount,
       quota_tokens: record.quota_tokens,
       quota_reset_start_at: record.quota_reset_start_at ?? null,
+      use_calendar_quota_cycles: false,
       daily_quota_amount: record.daily_quota_amount,
       weekly_quota_amount: record.weekly_quota_amount,
       monthly_quota_amount: record.monthly_quota_amount,

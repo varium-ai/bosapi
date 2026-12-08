@@ -197,6 +197,7 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 	}
 	var request struct {
 		QuotaResetStartAt                   json.RawMessage `json:"quota_reset_start_at"`
+		UseCalendarQuotaCycles              bool            `json:"use_calendar_quota_cycles"`
 		ExpiresAt                           json.RawMessage `json:"expires_at"`
 		Name                                *string         `json:"name"`
 		UserID                              json.RawMessage `json:"user_id"`
@@ -256,6 +257,9 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 			return
 		}
 		updates["quota_reset_start_at"] = start
+	}
+	if request.UseCalendarQuotaCycles {
+		updates["use_calendar_quota_cycles"] = true
 	}
 	if len(request.ExpiresAt) > 0 {
 		var expiresAt *time.Time

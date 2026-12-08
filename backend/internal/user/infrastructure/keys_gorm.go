@@ -562,11 +562,21 @@ func (repository *KeyRepository) DeleteOwned(ctx context.Context, id, userID, or
 
 // UpdateAdminKey applies the administrative edit allowlist within an optional organization boundary.
 func (repository *KeyRepository) UpdateAdminKey(ctx context.Context, id, organizationID uint64, updates map[string]any) error {
-	allowed := map[string]struct{}{"expires_at": {}, "status": {}, "security_inspection_upstream_enabled": {}, "security_inspection_downstream_enabled": {}, "name": {}, "organization_id": {}, "allowed_provider_ids": {}, "allowed_models": {}, "quota_amount": {}, "quota_tokens": {}, "quota_reset_start_at": {}, "daily_quota_amount": {}, "weekly_quota_amount": {}, "monthly_quota_amount": {}, "daily_quota_tokens": {}, "weekly_quota_tokens": {}, "monthly_quota_tokens": {}, "ip_allowlist": {}, "updated_at": {}}
+	allowed := map[string]struct{}{"use_calendar_quota_cycles": {}, "expires_at": {}, "status": {}, "security_inspection_upstream_enabled": {}, "security_inspection_downstream_enabled": {}, "name": {}, "organization_id": {}, "allowed_provider_ids": {}, "allowed_models": {}, "quota_amount": {}, "quota_tokens": {}, "quota_reset_start_at": {}, "daily_quota_amount": {}, "weekly_quota_amount": {}, "monthly_quota_amount": {}, "daily_quota_tokens": {}, "weekly_quota_tokens": {}, "monthly_quota_tokens": {}, "ip_allowlist": {}, "updated_at": {}}
 	for field := range updates {
 		if _, ok := allowed[field]; !ok {
 			return gorm.ErrInvalidData
 		}
+	}
+	// This explicit command distinguishes disabling custom cycles from an ordinary
+	// edit that resubmits an unchanged nil shared anchor. Never persist the command.
+	useCalendar, _ := updates["use_calendar_quota_cycles"].(bool)
+	delete(updates, "use_calendar_quota_cycles")
+	if useCalendar {
+		updates["quota_reset_start_at"] = nil
+		updates["daily_quota_reset_at"] = nil
+		updates["weekly_quota_reset_at"] = nil
+		updates["monthly_quota_reset_at"] = nil
 	}
 	return repository.database.WithContext(ctx).Transaction(func(transaction *gorm.DB) error {
 		var record APIKeyRecord

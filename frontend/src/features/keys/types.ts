@@ -12,12 +12,16 @@ export interface APIKeyRecord extends Partial<KeyTemplateSettings>, UsageRecord 
   key_prefix?: string;
   key_suffix?: string;
   masked_key?: string;
+  daily_quota_reset_at?: string | null;
+  weekly_quota_reset_at?: string | null;
+  monthly_quota_reset_at?: string | null;
 }
 
 export interface APIKeyFormValues extends Partial<KeyTemplateSettings> {
   name: string;
   status?: string;
   api_key?: string;
+  use_calendar_quota_cycles?: boolean;
   security_inspection_upstream_enabled?: boolean;
   security_inspection_downstream_enabled?: boolean;
   quota_5h?: number | null;

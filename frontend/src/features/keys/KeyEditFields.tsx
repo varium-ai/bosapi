@@ -103,7 +103,13 @@ export const KeyEditFields: React.FC<{
         <Divider orientation="left">
           {t('keys.periodic_quotas', 'Periodic Quotas (Optional)')}
         </Divider>
-        <QuotaResetStartField />
+        <QuotaResetStartField
+          hasPeriodOverrides={Boolean(
+            record.daily_quota_reset_at ||
+            record.weekly_quota_reset_at ||
+            record.monthly_quota_reset_at,
+          )}
+        />
         {(['daily', 'weekly', 'monthly'] as const).map(period => (
           <Row gutter={16} key={period}>
             <Col span={24}>

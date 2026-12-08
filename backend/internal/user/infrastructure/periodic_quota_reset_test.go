@@ -13,7 +13,7 @@ import (
 	"bosapi/backend/internal/user/domain"
 )
 
-func TestUpdateAdminKeyClearsSinglePeriodOverridesOnlyWhenSharedAnchorChanges(t *testing.T) {
+func TestUpdateAdminKeyClearsSinglePeriodOverridesWhenRequestedOrSharedAnchorChanges(t *testing.T) {
 	oldStart := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	newStart := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 
@@ -22,12 +22,15 @@ func TestUpdateAdminKeyClearsSinglePeriodOverridesOnlyWhenSharedAnchorChanges(t 
 		existing       *time.Time
 		next           *time.Time
 		expectClearAll bool
+		useCalendar    bool
 	}{
-		{"unchanged nil preserves overrides", nil, nil, false},
-		{"unchanged timestamp preserves overrides", &oldStart, &oldStart, false},
-		{"set shared anchor clears overrides", nil, &newStart, true},
-		{"change shared anchor clears overrides", &oldStart, &newStart, true},
-		{"clear shared anchor clears overrides", &oldStart, nil, true},
+		{"unchanged nil preserves overrides", nil, nil, false, false},
+		{"unchanged timestamp preserves overrides", &oldStart, &oldStart, false, false},
+		{"set shared anchor clears overrides", nil, &newStart, true, false},
+		{"change shared anchor clears overrides", &oldStart, &newStart, true, false},
+		{"clear shared anchor clears overrides", &oldStart, nil, true, false},
+		{"explicit calendar with nil shared anchor clears overrides", nil, nil, true, true},
+		{"explicit calendar with shared anchor clears overrides", &oldStart, nil, true, true},
 	}
 
 	for _, tt := range tests {
@@ -43,8 +46,8 @@ func TestUpdateAdminKeyClearsSinglePeriodOverridesOnlyWhenSharedAnchorChanges(t 
 			}
 
 			mock.ExpectBegin()
-			rows := sqlmock.NewRows([]string{"id", "organization_id", "status", "quota_reset_start_at"}).
-				AddRow(uint64(7), uint64(3), "active", tt.existing)
+			rows := sqlmock.NewRows([]string{"id", "organization_id", "status", "quota_reset_start_at", "daily_quota_reset_at", "weekly_quota_reset_at", "monthly_quota_reset_at"}).
+				AddRow(uint64(7), uint64(3), "active", tt.existing, &newStart, &newStart, &newStart)
 			mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `api_keys` WHERE (id = ? AND status <> ?) AND organization_id = ? ORDER BY `api_keys`.`id` LIMIT ? FOR UPDATE")).
 				WithArgs(uint64(7), "deleted", uint64(3), 1).
 				WillReturnRows(rows)
@@ -63,6 +66,9 @@ func TestUpdateAdminKeyClearsSinglePeriodOverridesOnlyWhenSharedAnchorChanges(t 
 			updates := map[string]any{
 				"name":                 "renamed",
 				"quota_reset_start_at": tt.next,
+			}
+			if tt.useCalendar {
+				updates["use_calendar_quota_cycles"] = true
 			}
 			if err := NewKeyRepository(db).UpdateAdminKey(context.Background(), 7, 3, updates); err != nil {
 				t.Fatalf("UpdateAdminKey failed: %v", err)
