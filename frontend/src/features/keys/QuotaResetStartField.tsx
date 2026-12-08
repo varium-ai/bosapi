@@ -44,7 +44,9 @@ export function QuotaResetStartField({
       };
     })
     .filter(
-      (item): item is { period: 'daily' | 'weekly' | 'monthly'; label: string; formatted: string } =>
+      (
+        item,
+      ): item is { period: 'daily' | 'weekly' | 'monthly'; label: string; formatted: string } =>
         Boolean(item),
     );
 
