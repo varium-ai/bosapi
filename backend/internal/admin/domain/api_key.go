@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"time"
 
 	userdomain "bosapi/backend/internal/user/domain"
 )
@@ -24,6 +25,7 @@ type AdminKeyRepository interface {
 	UpdateAdminKey(context.Context, uint64, uint64, map[string]any) error
 	CreateAdminKey(context.Context, *userdomain.APIKey) error
 	CreateAdminKeys(context.Context, []*userdomain.APIKey) error
+	ResetPeriodicQuota(context.Context, uint64, uint64, string, time.Time) (int64, error)
 	ResetAdminKey(context.Context, uint64, uint64, string, string, string, string) (uint64, error)
 	DeleteAdminKeys(context.Context, []uint64, uint64) (int64, error)
 	FindUserTOTP(context.Context, uint64) (bool, *string, error)

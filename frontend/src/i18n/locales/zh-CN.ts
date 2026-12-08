@@ -613,6 +613,18 @@ export const zhCN = {
     usage_title: '用量概览',
   },
   keys: {
+    reset_periodic_quota: '重置周期用量',
+    reset_organization_quotas: '重置组织全部 Key',
+    reset_periodic_success: '周期用量已重置',
+    reset_select_organization: '请先选择需要重置的组织',
+    reset_period_daily: '仅重置日额度（24 小时）',
+    reset_period_weekly: '仅重置周额度（7 天）',
+    reset_period_monthly: '仅重置月额度（30 天）',
+    reset_period_all: '全部重置（日 / 周 / 月）',
+    reset_periodic_confirm:
+      '将此 Key 所选周期的金额及 Token 已用额度归零，并从当前时间起按对应周期（日 24 小时 / 周 7 天 / 月 30 天）重新计算。历史账单、累计用量、额度上限及 Key 密钥保持不变。确认重置？',
+    reset_organization_confirm:
+      '将该组织所有 Key（包含未显示在当前页及已禁用的 Key）所选周期的金额及 Token 已用额度归零，从当前时间重新计算。历史账单、累计用量、额度上限、Key 密钥及组织总额度保持不变。确认重置？',
     custom_quota_cycle: '自定义额度周期',
     quota_reset_start_at: '周期起始时间',
     quota_cycle_help:

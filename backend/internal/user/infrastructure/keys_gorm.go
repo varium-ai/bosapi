@@ -44,7 +44,8 @@ type APIKeyRecord struct {
 	QuotaUsedAmount                                         float64
 	QuotaUsedTokens                                         uint64
 	DailyQuotaAmount, WeeklyQuotaAmount, MonthlyQuotaAmount *float64
-	QuotaResetStartAt                                       *time.Time
+	QuotaResetStartAt                                          *time.Time
+	DailyQuotaResetAt, WeeklyQuotaResetAt, MonthlyQuotaResetAt *time.Time
 	DailyQuotaTokens, WeeklyQuotaTokens, MonthlyQuotaTokens *uint64
 	RateLimit5H                                             *uint32 `gorm:"column:rate_limit_5h"`
 	RateLimit1D                                             *uint32 `gorm:"column:rate_limit_1d"`
@@ -594,6 +595,21 @@ func (repository *KeyRepository) UpdateAdminKey(ctx context.Context, id, organiz
 		if err := encodeKeyAccessUpdates(transaction, targetOrganizationID, updates); err != nil {
 			return err
 		}
+		if value, supplied := updates["quota_reset_start_at"]; supplied {
+			var nextStart *time.Time
+			if value != nil {
+				parsed, valid := value.(*time.Time)
+				if !valid {
+					return gorm.ErrInvalidData
+				}
+				nextStart = parsed
+			}
+			if !sameTimePtr(record.QuotaResetStartAt, nextStart) {
+				updates["daily_quota_reset_at"] = nil
+				updates["weekly_quota_reset_at"] = nil
+				updates["monthly_quota_reset_at"] = nil
+			}
+		}
 		result := transaction.Model(&record).Updates(updates)
 		if result.Error != nil {
 			return result.Error
@@ -750,35 +766,48 @@ func (repository *KeyRepository) populatePeriodicUsage(ctx context.Context, keys
 	return repository.populatePeriodicUsageAt(ctx, keys, time.Now())
 }
 
+func hasCustomPeriodicAnchor(k domain.APIKey) bool {
+	return k.QuotaResetStartAt != nil || k.DailyQuotaResetAt != nil || k.WeeklyQuotaResetAt != nil || k.MonthlyQuotaResetAt != nil
+}
+
+func sameTimePtr(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.UTC().Truncate(time.Millisecond).Equal(b.UTC().Truncate(time.Millisecond))
+}
+
 func (repository *KeyRepository) populatePeriodicUsageAt(ctx context.Context, keys []domain.APIKey, now time.Time) error {
 	if len(keys) == 0 {
 		return nil
 	}
 	ids := make([]uint64, 0, len(keys))
 	for _, k := range keys {
-		if k.ID > 0 {
+		if k.ID > 0 && !hasCustomPeriodicAnchor(k) {
 			ids = append(ids, k.ID)
 		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	var usages []periodicUsageRecord
-	if err := periodicUsageQuery(repository.database.WithContext(ctx), ids, now).Scan(&usages).Error; err != nil {
-		return err
-	}
-	usageMap := make(map[uint64]periodicUsageRecord, len(usages))
-	for _, u := range usages {
-		usageMap[u.APIKeyID] = u
-	}
-	for i := range keys {
-		u := usageMap[keys[i].ID]
-		keys[i].DailyUsedTokens = u.DailyTokens
-		keys[i].DailyUsedAmount = u.DailyAmount
-		keys[i].WeeklyUsedTokens = u.WeeklyTokens
-		keys[i].WeeklyUsedAmount = u.WeeklyAmount
-		keys[i].MonthlyUsedTokens = u.MonthlyTokens
-		keys[i].MonthlyUsedAmount = u.MonthlyAmount
+	if len(ids) > 0 {
+		var usages []periodicUsageRecord
+		if err := periodicUsageQuery(repository.database.WithContext(ctx), ids, now).Scan(&usages).Error; err != nil {
+			return err
+		}
+		usageMap := make(map[uint64]periodicUsageRecord, len(usages))
+		for _, u := range usages {
+			usageMap[u.APIKeyID] = u
+		}
+		for i := range keys {
+			if hasCustomPeriodicAnchor(keys[i]) {
+				continue
+			}
+			u := usageMap[keys[i].ID]
+			keys[i].DailyUsedTokens = u.DailyTokens
+			keys[i].DailyUsedAmount = u.DailyAmount
+			keys[i].WeeklyUsedTokens = u.WeeklyTokens
+			keys[i].WeeklyUsedAmount = u.WeeklyAmount
+			keys[i].MonthlyUsedTokens = u.MonthlyTokens
+			keys[i].MonthlyUsedAmount = u.MonthlyAmount
+		}
 	}
 	return repository.populateCustomPeriodicUsage(ctx, keys, now)
 }
@@ -828,7 +857,7 @@ func recordFromDomain(key domain.APIKey) (APIKeyRecord, error) {
 	}
 	providers, _ := json.Marshal(key.AllowedProviderIDs)
 	models, _ := json.Marshal(key.AllowedModels)
-	return APIKeyRecord{ID: key.ID, Name: key.Name, KeyHash: string(hash), KeyPrefix: key.KeyPrefix, KeySuffix: key.KeySuffix, KeyEncrypted: keyEncrypted, UserID: key.UserID, OrganizationID: key.OrganizationID, AllowedProviderIDs: string(providers), AllowedModels: string(models), Status: key.Status, SecurityInspectionUpstreamEnabled: key.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: key.SecurityInspectionDownstreamEnabled, ExpiresAt: key.ExpiresAt, QuotaAmount: key.QuotaAmount, QuotaTokens: uintPtr(key.QuotaTokens), QuotaUsedAmount: key.QuotaUsedAmount, QuotaUsedTokens: uint64(key.QuotaUsedTokens), QuotaResetStartAt: key.QuotaResetStartAt, DailyQuotaAmount: key.DailyQuotaAmount, WeeklyQuotaAmount: key.WeeklyQuotaAmount, MonthlyQuotaAmount: key.MonthlyQuotaAmount, DailyQuotaTokens: uintPtr(key.DailyQuotaTokens), WeeklyQuotaTokens: uintPtr(key.WeeklyQuotaTokens), MonthlyQuotaTokens: uintPtr(key.MonthlyQuotaTokens), RateLimit5H: uint32Ptr(key.RateLimit5H), RateLimit1D: uint32Ptr(key.RateLimit1D), RateLimit7D: uint32Ptr(key.RateLimit7D), IPAllowlist: string(allowlist), IPBlocklist: string(blocklist), LastUsedAt: key.LastUsedAt, CreatedAt: key.CreatedAt, UpdatedAt: key.UpdatedAt}, nil
+	return APIKeyRecord{ID: key.ID, Name: key.Name, KeyHash: string(hash), KeyPrefix: key.KeyPrefix, KeySuffix: key.KeySuffix, KeyEncrypted: keyEncrypted, UserID: key.UserID, OrganizationID: key.OrganizationID, AllowedProviderIDs: string(providers), AllowedModels: string(models), Status: key.Status, SecurityInspectionUpstreamEnabled: key.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: key.SecurityInspectionDownstreamEnabled, ExpiresAt: key.ExpiresAt, QuotaAmount: key.QuotaAmount, QuotaTokens: uintPtr(key.QuotaTokens), QuotaUsedAmount: key.QuotaUsedAmount, QuotaUsedTokens: uint64(key.QuotaUsedTokens), QuotaResetStartAt: key.QuotaResetStartAt, DailyQuotaResetAt: key.DailyQuotaResetAt, WeeklyQuotaResetAt: key.WeeklyQuotaResetAt, MonthlyQuotaResetAt: key.MonthlyQuotaResetAt, DailyQuotaAmount: key.DailyQuotaAmount, WeeklyQuotaAmount: key.WeeklyQuotaAmount, MonthlyQuotaAmount: key.MonthlyQuotaAmount, DailyQuotaTokens: uintPtr(key.DailyQuotaTokens), WeeklyQuotaTokens: uintPtr(key.WeeklyQuotaTokens), MonthlyQuotaTokens: uintPtr(key.MonthlyQuotaTokens), RateLimit5H: uint32Ptr(key.RateLimit5H), RateLimit1D: uint32Ptr(key.RateLimit1D), RateLimit7D: uint32Ptr(key.RateLimit7D), IPAllowlist: string(allowlist), IPBlocklist: string(blocklist), LastUsedAt: key.LastUsedAt, CreatedAt: key.CreatedAt, UpdatedAt: key.UpdatedAt}, nil
 }
 
 func recordToDomain(record APIKeyRecord) (domain.APIKey, error) {
@@ -859,7 +888,7 @@ func recordToDomain(record APIKeyRecord) (domain.APIKey, error) {
 	if record.KeyEncrypted != nil {
 		keyEncrypted = *record.KeyEncrypted
 	}
-	return domain.APIKey{ID: record.ID, Name: record.Name, KeyHash: hex.EncodeToString([]byte(record.KeyHash)), KeyPrefix: record.KeyPrefix, KeySuffix: record.KeySuffix, KeyEncrypted: keyEncrypted, UserID: record.UserID, OrganizationID: record.OrganizationID, AllowedProviderIDs: providers, AllowedModels: models, Status: record.Status, SecurityInspectionUpstreamEnabled: record.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: record.SecurityInspectionDownstreamEnabled, ExpiresAt: record.ExpiresAt, QuotaAmount: record.QuotaAmount, QuotaTokens: int64Ptr(record.QuotaTokens), QuotaUsedAmount: record.QuotaUsedAmount, QuotaUsedTokens: int64(record.QuotaUsedTokens), QuotaResetStartAt: record.QuotaResetStartAt, DailyQuotaAmount: record.DailyQuotaAmount, WeeklyQuotaAmount: record.WeeklyQuotaAmount, MonthlyQuotaAmount: record.MonthlyQuotaAmount, DailyQuotaTokens: int64Ptr(record.DailyQuotaTokens), WeeklyQuotaTokens: int64Ptr(record.WeeklyQuotaTokens), MonthlyQuotaTokens: int64Ptr(record.MonthlyQuotaTokens), RateLimit5H: int64Ptr32(record.RateLimit5H), RateLimit1D: int64Ptr32(record.RateLimit1D), RateLimit7D: int64Ptr32(record.RateLimit7D), IPAllowlist: allowlist, IPBlocklist: blocklist, LastUsedAt: record.LastUsedAt, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}, nil
+	return domain.APIKey{ID: record.ID, Name: record.Name, KeyHash: hex.EncodeToString([]byte(record.KeyHash)), KeyPrefix: record.KeyPrefix, KeySuffix: record.KeySuffix, KeyEncrypted: keyEncrypted, UserID: record.UserID, OrganizationID: record.OrganizationID, AllowedProviderIDs: providers, AllowedModels: models, Status: record.Status, SecurityInspectionUpstreamEnabled: record.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: record.SecurityInspectionDownstreamEnabled, ExpiresAt: record.ExpiresAt, QuotaAmount: record.QuotaAmount, QuotaTokens: int64Ptr(record.QuotaTokens), QuotaUsedAmount: record.QuotaUsedAmount, QuotaUsedTokens: int64(record.QuotaUsedTokens), QuotaResetStartAt: record.QuotaResetStartAt, DailyQuotaResetAt: record.DailyQuotaResetAt, WeeklyQuotaResetAt: record.WeeklyQuotaResetAt, MonthlyQuotaResetAt: record.MonthlyQuotaResetAt, DailyQuotaAmount: record.DailyQuotaAmount, WeeklyQuotaAmount: record.WeeklyQuotaAmount, MonthlyQuotaAmount: record.MonthlyQuotaAmount, DailyQuotaTokens: int64Ptr(record.DailyQuotaTokens), WeeklyQuotaTokens: int64Ptr(record.WeeklyQuotaTokens), MonthlyQuotaTokens: int64Ptr(record.MonthlyQuotaTokens), RateLimit5H: int64Ptr32(record.RateLimit5H), RateLimit1D: int64Ptr32(record.RateLimit1D), RateLimit7D: int64Ptr32(record.RateLimit7D), IPAllowlist: allowlist, IPBlocklist: blocklist, LastUsedAt: record.LastUsedAt, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}, nil
 }
 
 func uintPtr(value *int64) *uint64 {

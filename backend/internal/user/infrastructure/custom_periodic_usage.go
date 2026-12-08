@@ -15,7 +15,11 @@ import (
 // slices and pending receipts in one statement. Rolled-up rows in the boundary
 // slices are read from raw history, so no receipt is counted twice.
 func customPeriodicUsageQuery(db *gorm.DB, column string, id uint64, now time.Time, anchor *time.Time) *gorm.DB {
-	starts, resets := usagetime.QuotaPeriods(now, anchor)
+	return customPeriodicUsageQueryScoped(db, column, id, now, anchor, [3]*time.Time{})
+}
+
+func customPeriodicUsageQueryScoped(db *gorm.DB, column string, id uint64, now time.Time, anchor *time.Time, overrides [3]*time.Time) *gorm.DB {
+	starts, resets := usagetime.QuotaPeriodsScoped(now, anchor, overrides)
 	branches := make([]*gorm.DB, 0, 3)
 	for i, start := range starts {
 		end := resets[i]
@@ -52,9 +56,13 @@ type customPeriodUsage struct {
 }
 
 func readCustomPeriods(ctx context.Context, db *gorm.DB, column string, id uint64, now time.Time, anchor *time.Time) ([3]customPeriodUsage, error) {
+	return readCustomPeriodsScoped(ctx, db, column, id, now, anchor, [3]*time.Time{})
+}
+
+func readCustomPeriodsScoped(ctx context.Context, db *gorm.DB, column string, id uint64, now time.Time, anchor *time.Time, overrides [3]*time.Time) ([3]customPeriodUsage, error) {
 	var rows []customPeriodUsage
 	var result [3]customPeriodUsage
-	err := customPeriodicUsageQuery(db.WithContext(ctx), column, id, now, anchor).Scan(&rows).Error
+	err := customPeriodicUsageQueryScoped(db.WithContext(ctx), column, id, now, anchor, overrides).Scan(&rows).Error
 	for _, row := range rows {
 		if row.Period >= 0 && row.Period < 3 {
 			result[row.Period] = row
@@ -66,10 +74,11 @@ func readCustomPeriods(ctx context.Context, db *gorm.DB, column string, id uint6
 func (r *KeyRepository) populateCustomPeriodicUsage(ctx context.Context, keys []domain.APIKey, now time.Time) error {
 	for i := range keys {
 		k := &keys[i]
-		if k.QuotaResetStartAt == nil {
+		if k.QuotaResetStartAt == nil && k.DailyQuotaResetAt == nil && k.WeeklyQuotaResetAt == nil && k.MonthlyQuotaResetAt == nil {
 			continue
 		}
-		u, err := readCustomPeriods(ctx, r.database, "api_key_id", k.ID, now, k.QuotaResetStartAt)
+		overrides := [3]*time.Time{k.DailyQuotaResetAt, k.WeeklyQuotaResetAt, k.MonthlyQuotaResetAt}
+		u, err := readCustomPeriodsScoped(ctx, r.database, "api_key_id", k.ID, now, k.QuotaResetStartAt, overrides)
 		if err != nil {
 			return err
 		}

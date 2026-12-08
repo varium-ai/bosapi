@@ -18,7 +18,8 @@ import (
 var (
 	ErrTOTPNotEnabled    = errors.New("2fa is not enabled on account")
 	ErrInvalidTOTPCode   = errors.New("invalid 2fa code")
-	ErrKeyNotRecoverable = errors.New("key plaintext was not saved and cannot be viewed")
+	ErrKeyNotRecoverable  = errors.New("key plaintext was not saved and cannot be viewed")
+	ErrInvalidQuotaPeriod = errors.New("quota reset period must be all, daily, weekly, or monthly")
 )
 
 const MaxAdminKeyImportCount = 500
@@ -437,4 +438,28 @@ func (service *AdminKeyService) Reset(ctx context.Context, id, organizationID ui
 		return CreatedAdminKey{}, fmt.Errorf("reset admin api key: %w", err)
 	}
 	return CreatedAdminKey{ID: id, Key: raw, KeyPrefix: prefix, MaskedKey: prefix + "••••••••", OrganizationID: actualOrganizationID, Status: "active"}, nil
+}
+
+// ResetPeriodicQuota preserves credentials, limits and billing history while restarting quota cycles.
+// Period may be "", "all", "daily", "weekly", or "monthly".
+func (service *AdminKeyService) ResetPeriodicQuota(ctx context.Context, id, organizationID uint64, period string) (int64, error) {
+	if id == 0 && organizationID == 0 {
+		return 0, ErrInvalidOrganization
+	}
+	normalized, ok := normalizeQuotaResetPeriod(period)
+	if !ok {
+		return 0, ErrInvalidQuotaPeriod
+	}
+	return service.repository.ResetPeriodicQuota(ctx, id, organizationID, normalized, time.Now().UTC())
+}
+
+func normalizeQuotaResetPeriod(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "all":
+		return "all", true
+	case "daily", "weekly", "monthly":
+		return strings.ToLower(strings.TrimSpace(raw)), true
+	default:
+		return "", false
+	}
 }

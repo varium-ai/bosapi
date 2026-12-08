@@ -18,6 +18,10 @@ import (
 )
 
 type adminKeyServiceStub struct {
+	periodicKey    uint64
+	periodicOrg    uint64
+	periodicPeriod string
+	periodicCalls  int
 	imported       []application.AdminKeyInput
 	created        application.AdminKeyInput
 	createCalls    int
@@ -474,4 +478,10 @@ func TestAdminKeyBatchCreationEnforcesScopeAndValidatesNames(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (stub *adminKeyServiceStub) ResetPeriodicQuota(_ context.Context, key, org uint64, period string) (int64, error) {
+	stub.periodicCalls++
+	stub.periodicKey, stub.periodicOrg, stub.periodicPeriod = key, org, period
+	return 2, nil
 }

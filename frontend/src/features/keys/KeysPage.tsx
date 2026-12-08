@@ -23,6 +23,7 @@ import {
   Alert,
   Typography,
   Tooltip,
+  Radio,
 } from 'antd';
 import {
   PlusOutlined,
@@ -33,6 +34,7 @@ import {
   EditOutlined,
   StopOutlined,
   CheckCircleOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { LoadError, StatusTag, useDiscardChanges } from '../common/ConsoleUX';
@@ -327,6 +329,48 @@ export const KeysPage: React.FC = () => {
     },
   });
 
+  const [periodicResetTarget, setPeriodicResetTarget] = useState<{
+    keyId?: number;
+    organizationId?: number;
+    name: string;
+  } | null>(null);
+  const [periodicResetPeriod, setPeriodicResetPeriod] = useState<
+    'daily' | 'weekly' | 'monthly' | 'all'
+  >('all');
+
+  const periodicQuotaReset = useMutation({
+    mutationFn: async (target: {
+      keyId?: number;
+      organizationId?: number;
+      period: 'daily' | 'weekly' | 'monthly' | 'all';
+    }) => {
+      const path = target.keyId
+        ? `/admin/keys/${target.keyId}/reset-periodic-quota`
+        : `/admin/organizations/${target.organizationId}/keys/reset-periodic-quota`;
+      await apiClient.post(path, { period: target.period });
+    },
+    onSuccess: () => {
+      message.success(t('keys.reset_periodic_success'));
+      setPeriodicResetTarget(null);
+      invalidateKeyQueries();
+      void queryClient.invalidateQueries({ queryKey: ['admin-key-info'] });
+    },
+    onError: reportConfigurationError,
+  });
+
+  const confirmPeriodicReset = (record?: APIKeyRecord) => {
+    const organizationId = currentUser?.role === 'org_admin' ? currentOrgId : filterOrg;
+    if (!record && !organizationId) return;
+    const name =
+      record?.name ||
+      orgsData?.find(org => org.id === organizationId)?.name ||
+      String(organizationId);
+    setPeriodicResetPeriod('all');
+    setPeriodicResetTarget(
+      record ? { keyId: record.id, name } : { organizationId, name },
+    );
+  };
+
   const resetMutation = useMutation({
     mutationFn: async (id: number) => {
       const res = await apiClient.post(`/admin/keys/${id}/reset`);
@@ -607,7 +651,7 @@ export const KeysPage: React.FC = () => {
     {
       title: t('keys.col_actions', 'Actions'),
       key: 'actions',
-      width: 200,
+      width: 224,
       fixed: isWideScreen ? ('right' as const) : undefined,
       onHeaderCell: () => ({ style: { whiteSpace: 'nowrap' } }),
       onCell: () => ({ style: { whiteSpace: 'nowrap' } }),
@@ -636,6 +680,15 @@ export const KeysPage: React.FC = () => {
               loadDuplicateMutation.isPending && loadDuplicateMutation.variables === record.id
             }
             onClick={() => loadDuplicateMutation.mutate(record.id)}
+          />
+          <TableAction
+            label={t('keys.reset_periodic_quota')}
+            icon={<ReloadOutlined />}
+            disabled={periodicQuotaReset.isPending}
+            loading={
+              periodicQuotaReset.isPending && periodicQuotaReset.variables?.keyId === record.id
+            }
+            onClick={() => confirmPeriodicReset(record)}
           />
           <TableActionMenu
             menu={{
@@ -719,6 +772,23 @@ export const KeysPage: React.FC = () => {
               </Space>
             )}
             <Space size={8}>
+              <Tooltip
+                title={
+                  !(currentUser?.role === 'org_admin' ? currentOrgId : filterOrg)
+                    ? t('keys.reset_select_organization')
+                    : undefined
+                }
+              >
+                <Button
+                  disabled={
+                    !(currentUser?.role === 'org_admin' ? currentOrgId : filterOrg) ||
+                    periodicQuotaReset.isPending
+                  }
+                  onClick={() => confirmPeriodicReset()}
+                >
+                  {t('keys.reset_organization_quotas')}
+                </Button>
+              </Tooltip>
               <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenCreate()}>
                 {t('keys.btn_new_key', 'New API Key')}
               </Button>
@@ -1144,6 +1214,54 @@ export const KeysPage: React.FC = () => {
         keyInfo={varyImportTarget}
         onClose={() => setVaryImportTarget(null)}
       />
+      <Modal
+        open={Boolean(periodicResetTarget)}
+        title={
+          periodicResetTarget
+            ? `${t(
+                periodicResetTarget.keyId
+                  ? 'keys.reset_periodic_quota'
+                  : 'keys.reset_organization_quotas',
+              )} · ${periodicResetTarget.name}`
+            : undefined
+        }
+        okText={t('common.reset')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{ danger: true }}
+        confirmLoading={periodicQuotaReset.isPending}
+        onCancel={() => {
+          if (!periodicQuotaReset.isPending) setPeriodicResetTarget(null);
+        }}
+        onOk={() => {
+          if (!periodicResetTarget) return;
+          periodicQuotaReset.mutate({
+            keyId: periodicResetTarget.keyId,
+            organizationId: periodicResetTarget.organizationId,
+            period: periodicResetPeriod,
+          });
+        }}
+      >
+        <Space direction="vertical" size={14} style={{ width: '100%' }}>
+          <Text type="secondary">
+            {t(
+              periodicResetTarget?.keyId
+                ? 'keys.reset_periodic_confirm'
+                : 'keys.reset_organization_confirm',
+            )}
+          </Text>
+          <Radio.Group
+            value={periodicResetPeriod}
+            onChange={e => setPeriodicResetPeriod(e.target.value)}
+          >
+            <Space direction="vertical" size={8}>
+              <Radio value="daily">{t('keys.reset_period_daily')}</Radio>
+              <Radio value="weekly">{t('keys.reset_period_weekly')}</Radio>
+              <Radio value="monthly">{t('keys.reset_period_monthly')}</Radio>
+              <Radio value="all">{t('keys.reset_period_all')}</Radio>
+            </Space>
+          </Radio.Group>
+        </Space>
+      </Modal>
     </Card>
   );
 };

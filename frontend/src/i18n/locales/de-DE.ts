@@ -1218,6 +1218,18 @@ export const deDE: typeof enUS = {
     usage_title: 'Nutzungsübersicht',
   },
   keys: {
+    reset_periodic_quota: 'Zyklusnutzung zurücksetzen',
+    reset_organization_quotas: 'Alle Organisations-Keys zurücksetzen',
+    reset_periodic_success: 'Zyklusnutzung zurückgesetzt',
+    reset_select_organization: 'Bitte zuerst eine Organisation auswählen',
+    reset_period_daily: 'Nur Tageskontingent (24 Std.)',
+    reset_period_weekly: 'Nur Wochenkontingent (7 Tage)',
+    reset_period_monthly: 'Nur Monatskontingent (30 Tage)',
+    reset_period_all: 'Alle Zyklen (Tag / Woche / Monat)',
+    reset_periodic_confirm:
+      'Ausgewählte Betrags- und Token-Kontingentzyklen ab jetzt neu starten (24 Std., 7 Tage bzw. 30 Tage). Abrechnungsverlauf, Gesamtnutzung, Limits und der Key bleiben erhalten. Zurücksetzen?',
+    reset_organization_confirm:
+      'Ausgewählte Kontingentzyklen für alle Keys dieser Organisation neu starten, einschließlich deaktivierter Keys und Keys auf anderen Seiten. Abrechnungsverlauf, Gesamtnutzung, Limits, Keys und Organisationsbudgets bleiben erhalten. Zurücksetzen?',
     custom_quota_cycle: 'Benutzerdefinierter Quotenzyklus',
     quota_reset_start_at: 'Startzeit des Zyklus',
     quota_cycle_help:
