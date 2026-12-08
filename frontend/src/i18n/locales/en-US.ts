@@ -649,8 +649,24 @@ export const enUS = {
     usage_title: 'Usage at a glance',
   },
   keys: {
+    reset_periodic_quota: 'Reset cycle usage',
+    reset_organization_quotas: 'Reset all organization keys',
+    reset_periodic_success: 'Cycle usage reset',
+    reset_select_organization: 'Select an organization to reset',
+    reset_period_daily: 'Daily quota only (24h)',
+    reset_period_weekly: 'Weekly quota only (7d)',
+    reset_period_monthly: 'Monthly quota only (30d)',
+    reset_period_all: 'All cycles (daily / weekly / monthly)',
+    reset_periodic_confirm:
+      'Restart the selected amount and token quota cycle(s) from now (24 hours, 7 days, or 30 days). Billing history, lifetime usage, limits and the key secret are preserved. Reset?',
+    reset_organization_confirm:
+      'Restart the selected quota cycle(s) for every key in this organization, including disabled keys and keys outside this page. Billing history, lifetime usage, limits, secrets and organization budgets are preserved. Reset?',
     custom_quota_cycle: 'Custom quota cycle',
     quota_reset_start_at: 'Cycle start time',
+    quota_reset_start_override_placeholder: 'Optional: pick a unified cycle start time',
+    period_overrides_active: 'Per-period quota reset anchors are active',
+    period_overrides_help:
+      'Leave Cycle start time blank to keep these anchors, pick a time below to replace them with one shared cycle, or turn off Custom quota cycle to return to UTC calendar cycles.',
     quota_cycle_help:
       'Default: UTC calendar. Custom cycles reset every 24 hours, 7 days and 30 days from this time. Periodic limits do not apply before the start time.',
 

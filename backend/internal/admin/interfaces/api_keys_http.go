@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -30,6 +31,7 @@ type AdminKeyService interface {
 	CreateBatch(context.Context, []application.AdminKeyInput) ([]application.CreatedAdminKey, error)
 	Import(context.Context, []application.AdminKeyInput) ([]application.CreatedAdminKey, error)
 	Duplicate(context.Context, uint64, uint64) (application.CreatedAdminKey, error)
+	ResetPeriodicQuota(context.Context, uint64, uint64, string) (int64, error)
 	Reset(context.Context, uint64, uint64) (application.CreatedAdminKey, error)
 	BatchDelete(context.Context, []uint64, uint64) (int64, error)
 	Reveal(context.Context, uint64, uint64, uint64, bool, string) (string, error)
@@ -55,6 +57,8 @@ func (handler *AdminKeyHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.POST("/keys/:id/reveal", handler.reveal)
 	group.PUT("/keys/:id", handler.update)
 	group.POST("/keys/:id/reset", handler.reset)
+	group.POST("/keys/:id/reset-periodic-quota", handler.resetPeriodicQuota)
+	group.POST("/organizations/:id/keys/reset-periodic-quota", handler.resetOrganizationKeyQuotas)
 	group.PATCH("/keys/:id/status", handler.setStatus)
 	group.POST("/keys/:id/duplicate", handler.duplicate)
 	group.DELETE("/keys/:id", handler.delete)
@@ -193,6 +197,7 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 	}
 	var request struct {
 		QuotaResetStartAt                   json.RawMessage `json:"quota_reset_start_at"`
+		UseCalendarQuotaCycles              bool            `json:"use_calendar_quota_cycles"`
 		ExpiresAt                           json.RawMessage `json:"expires_at"`
 		Name                                *string         `json:"name"`
 		UserID                              json.RawMessage `json:"user_id"`
@@ -252,6 +257,9 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 			return
 		}
 		updates["quota_reset_start_at"] = start
+	}
+	if request.UseCalendarQuotaCycles {
+		updates["use_calendar_quota_cycles"] = true
 	}
 	if len(request.ExpiresAt) > 0 {
 		var expiresAt *time.Time
@@ -407,7 +415,7 @@ func keyFailure(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, edition.ErrLimitExceeded):
 		httpapi.WriteError(ctx, http.StatusConflict, errorcode.Conflict, err.Error())
-	case errors.Is(err, application.ErrInvalidOrganization), errors.Is(err, gorm.ErrInvalidData):
+	case errors.Is(err, application.ErrInvalidOrganization), errors.Is(err, application.ErrInvalidQuotaPeriod), errors.Is(err, gorm.ErrInvalidData):
 		httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "api key settings are invalid")
 	case errors.Is(err, gorm.ErrRecordNotFound):
 		httpapi.WriteError(ctx, 404, errorcode.NotFound, "resource was not found")
@@ -656,4 +664,63 @@ func queryID(ctx *gin.Context, key string) (uint64, error) {
 		return 0, errors.New("invalid identifier")
 	}
 	return id, nil
+}
+
+func (handler *AdminKeyHandler) resetPeriodicQuota(ctx *gin.Context) {
+	handler.resetPeriodicQuotaScope(ctx, false)
+}
+func (handler *AdminKeyHandler) resetOrganizationKeyQuotas(ctx *gin.Context) {
+	handler.resetPeriodicQuotaScope(ctx, true)
+}
+
+func (handler *AdminKeyHandler) resetPeriodicQuotaScope(ctx *gin.Context, organization bool) {
+	claims, ok := httpapi.CurrentClaims(ctx)
+	if !ok {
+		httpapi.WriteError(ctx, 401, errorcode.Unauthorized, "authentication is required")
+		return
+	}
+	if claims.Role != "super_admin" && claims.Role != "org_admin" {
+		httpapi.WriteError(ctx, 403, errorcode.Forbidden, "role is not allowed")
+		return
+	}
+	id, err := strconv.ParseUint(ctx.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "id is invalid")
+		return
+	}
+	keyID, organizationID := id, uint64(0)
+	if organization {
+		keyID, organizationID = 0, id
+	}
+	if claims.Role == "org_admin" {
+		if claims.OrganizationID == 0 || organization && organizationID != claims.OrganizationID {
+			httpapi.WriteError(ctx, 403, errorcode.Forbidden, "organization is not allowed")
+			return
+		}
+		organizationID = claims.OrganizationID
+	}
+	var body struct {
+		Period string `json:"period"`
+	}
+	if ctx.Request.Body != nil && ctx.Request.ContentLength != 0 {
+		if err := ctx.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) {
+			httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "request body is invalid")
+			return
+		}
+	}
+	period := strings.ToLower(strings.TrimSpace(body.Period))
+	if period == "" {
+		period = "all"
+	}
+	if period != "all" && period != "daily" && period != "weekly" && period != "monthly" {
+		httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "period must be all, daily, weekly, or monthly")
+		return
+	}
+	count, err := handler.service.ResetPeriodicQuota(ctx.Request.Context(), keyID, organizationID, period)
+	if err != nil {
+		keyFailure(ctx, err)
+		return
+	}
+	logging.Printf(ctx.Request.Context(), "INFO", "admin.api_key.periodic_quota_reset", "key_id=%d organization_id=%d period=%s actor_id=%d affected=%d", keyID, organizationID, period, claims.UserID, count)
+	httpapi.WriteSuccess(ctx, http.StatusOK, gin.H{"affected": count, "period": period})
 }

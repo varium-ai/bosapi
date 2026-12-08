@@ -1215,8 +1215,24 @@ export const esES: typeof enUS = {
     usage_title: 'Resumen de uso',
   },
   keys: {
+    reset_periodic_quota: 'Restablecer uso del ciclo',
+    reset_organization_quotas: 'Restablecer todas las claves de la organización',
+    reset_periodic_success: 'Uso del ciclo restablecido',
+    reset_select_organization: 'Selecciona una organización para restablecer',
+    reset_period_daily: 'Solo cuota diaria (24 h)',
+    reset_period_weekly: 'Solo cuota semanal (7 d)',
+    reset_period_monthly: 'Solo cuota mensual (30 d)',
+    reset_period_all: 'Todos los ciclos (diario / semanal / mensual)',
+    reset_periodic_confirm:
+      'Reiniciar los ciclos de cuota de importe y tokens seleccionados desde ahora (24 horas, 7 días o 30 días). Se conservan el historial de facturación, el uso acumulado, los límites y el secreto de la clave. ¿Restablecer?',
+    reset_organization_confirm:
+      'Reiniciar los ciclos de cuota seleccionados para todas las claves de esta organización, incluidas las desactivadas y las de otras páginas. Se conservan el historial de facturación, el uso acumulado, los límites, los secretos y los presupuestos de la organización. ¿Restablecer?',
     custom_quota_cycle: 'Ciclo de cuota personalizado',
     quota_reset_start_at: 'Hora de inicio del ciclo',
+    quota_reset_start_override_placeholder: 'Opcional: elige una hora de inicio unificada',
+    period_overrides_active: 'Hay reinicios por periodo activos',
+    period_overrides_help:
+      'Deja la hora de inicio en blanco para conservar estos reinicios, elige una hora para reemplazarlos por un ciclo compartido, o desactiva el interruptor para volver al calendario UTC.',
     quota_cycle_help:
       'Predeterminado: calendario UTC. Los ciclos personalizados se repiten cada 24 horas, 7 días y 30 días desde esta hora. Los límites periódicos no se aplican antes del inicio.',
 

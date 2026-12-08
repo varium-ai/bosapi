@@ -343,3 +343,7 @@ func TestAdminKeyValidatesEveryQuota(t *testing.T) {
 		}
 	}
 }
+
+func (stub *keyRepositoryStub) ResetPeriodicQuota(context.Context, uint64, uint64, string, time.Time) (int64, error) {
+	return 0, nil
+}

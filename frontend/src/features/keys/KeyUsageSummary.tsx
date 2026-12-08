@@ -79,7 +79,7 @@ export function KeyUsageSummary({
             <Table<UsagePoint>
               size="small"
               rowKey="period"
-              dataSource={points}
+              dataSource={[...points].sort((a, b) => b.period.localeCompare(a.period))}
               loading={loading}
               pagination={{ pageSize: 10, showSizeChanger: false }}
               scroll={{ x: 740 }}

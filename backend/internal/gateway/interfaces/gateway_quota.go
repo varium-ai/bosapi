@@ -494,7 +494,8 @@ type quotaDenial struct {
 // gatewayQuotaDenial uses the same UTC calendar as persisted usage. When
 // multiple budgets are exhausted, report the one that blocks retries longest.
 func gatewayQuotaDenial(key apiKey, now time.Time) *quotaDenial {
-	_, resets := usagetime.QuotaPeriods(now, key.QuotaResetStartAt)
+	starts, resets := usagetime.QuotaPeriodsScoped(now, key.QuotaResetStartAt, [3]*time.Time{key.DailyQuotaResetAt, key.WeeklyQuotaResetAt, key.MonthlyQuotaResetAt})
+	dayStart, weekStart, monthStart := starts[0], starts[1], starts[2]
 	dayReset, weekReset, monthReset := resets[0], resets[1], resets[2]
 	var denial *quotaDenial
 	add := func(reason, limit string, reset time.Time) {
@@ -525,15 +526,18 @@ func gatewayQuotaDenial(key apiKey, now time.Time) *quotaDenial {
 	}
 	tokens("total_tokens", key.QuotaTokens, key.QuotaUsedTokens, time.Time{})
 	amount("total_amount", key.QuotaAmount, key.QuotaUsedAmount, time.Time{})
-	if key.QuotaResetStartAt != nil && now.Before(*key.QuotaResetStartAt) {
-		return denial
+	if !now.Before(dayStart) {
+		tokens("daily_tokens", key.DailyQuotaTokens, key.DailyUsedTokens, dayReset)
+		amount("daily_amount", key.DailyQuotaAmount, key.DailyUsedAmount, dayReset)
 	}
-	tokens("daily_tokens", key.DailyQuotaTokens, key.DailyUsedTokens, dayReset)
-	amount("daily_amount", key.DailyQuotaAmount, key.DailyUsedAmount, dayReset)
-	tokens("weekly_tokens", key.WeeklyQuotaTokens, key.WeeklyUsedTokens, weekReset)
-	amount("weekly_amount", key.WeeklyQuotaAmount, key.WeeklyUsedAmount, weekReset)
-	tokens("monthly_tokens", key.MonthlyQuotaTokens, key.MonthlyUsedTokens, monthReset)
-	amount("monthly_amount", key.MonthlyQuotaAmount, key.MonthlyUsedAmount, monthReset)
+	if !now.Before(weekStart) {
+		tokens("weekly_tokens", key.WeeklyQuotaTokens, key.WeeklyUsedTokens, weekReset)
+		amount("weekly_amount", key.WeeklyQuotaAmount, key.WeeklyUsedAmount, weekReset)
+	}
+	if !now.Before(monthStart) {
+		tokens("monthly_tokens", key.MonthlyQuotaTokens, key.MonthlyUsedTokens, monthReset)
+		amount("monthly_amount", key.MonthlyQuotaAmount, key.MonthlyUsedAmount, monthReset)
+	}
 	return denial
 }
 

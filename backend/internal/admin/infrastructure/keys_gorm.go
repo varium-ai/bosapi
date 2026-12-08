@@ -124,3 +124,45 @@ func (r *AdminKeyRepository) Close() {
 		r.cachedKeys.Close()
 	}
 }
+
+// ResetPeriodicQuota starts new daily, weekly and/or monthly cycles in one scoped update.
+// A zero key ID targets every non-deleted key in the explicitly selected organization.
+func (repository *AdminKeyRepository) ResetPeriodicQuota(ctx context.Context, id, organizationID uint64, period string, at time.Time) (int64, error) {
+	if id == 0 && organizationID == 0 {
+		return 0, gorm.ErrInvalidData
+	}
+	ts := at.UTC().Truncate(time.Millisecond)
+	var updates map[string]any
+	switch period {
+	case "", "all":
+		updates = map[string]any{
+			"quota_reset_start_at":   ts,
+			"daily_quota_reset_at":   nil,
+			"weekly_quota_reset_at":  nil,
+			"monthly_quota_reset_at": nil,
+		}
+	case "daily":
+		updates = map[string]any{"daily_quota_reset_at": ts}
+	case "weekly":
+		updates = map[string]any{"weekly_quota_reset_at": ts}
+	case "monthly":
+		updates = map[string]any{"monthly_quota_reset_at": ts}
+	default:
+		return 0, gorm.ErrInvalidData
+	}
+	query := repository.database.WithContext(ctx).Model(&userinfra.APIKeyRecord{}).Where("status <> ?", "deleted")
+	if id > 0 {
+		query = query.Where("id = ?", id)
+	}
+	if organizationID > 0 {
+		query = query.Where("organization_id = ?", organizationID)
+	}
+	result := query.Updates(updates)
+	if result.Error != nil {
+		return 0, result.Error
+	}
+	if id > 0 && result.RowsAffected == 0 {
+		return 0, gorm.ErrRecordNotFound
+	}
+	return result.RowsAffected, nil
+}
