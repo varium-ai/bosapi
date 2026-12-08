@@ -2136,6 +2136,7 @@ func (a *app) responses(w http.ResponseWriter, r *http.Request, p provider) {
 	}
 	q["stream"] = json.RawMessage("true")
 	q["store"] = json.RawMessage("false")
+	gatewayinfra.ClampResponsesReasoning(q)
 	if len(q["instructions"]) == 0 {
 		q["instructions"] = json.RawMessage(`""`)
 	}

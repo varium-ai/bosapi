@@ -9,6 +9,9 @@ import (
 
 // CodexUpstream renders the validated common Chat subset as Responses input.
 // Unsupported controls are rejected rather than silently changing semantics.
+// Values the OAuth backend cannot serve map to the closest served value instead:
+// unsupported service tiers are dropped (CodexServesServiceTier), and reasoning
+// effort none/minimal clamps to low (ClampReasoningEffort).
 func (q RelayRequest) CodexUpstream() ([]byte, error) {
 	keys := make([]string, 0, len(q.Controls))
 	for key := range q.Controls {
@@ -80,7 +83,7 @@ func (q RelayRequest) CodexUpstream() ([]byte, error) {
 	root := map[string]any{"model": q.Model, "input": input, "instructions": instructions, "stream": true, "store": false}
 	// The Codex backend rejects tiers it cannot serve (flex/priority/scale/fast
 	// return a 400); auto and default both mean the upstream default layer.
-	if q.ServiceTier == "auto" || q.ServiceTier == "default" {
+	if CodexServesServiceTier(q.ServiceTier) {
 		root["service_tier"] = q.ServiceTier
 	}
 	if q.PromptCacheKey != "" {
@@ -95,13 +98,7 @@ func (q RelayRequest) CodexUpstream() ([]byte, error) {
 		root["max_output_tokens"] = limit
 	}
 	if q.ReasoningEffort != "" {
-		// The Codex backend rejects 'none' and 'minimal' with a 400; both mean
-		// "as little reasoning as possible", so clamp to its lowest level.
-		effort := q.ReasoningEffort
-		if effort == "none" || effort == "minimal" {
-			effort = "low"
-		}
-		root["reasoning"] = map[string]any{"effort": effort}
+		root["reasoning"] = map[string]any{"effort": ClampReasoningEffort(q.ReasoningEffort)}
 	}
 	if len(q.Tools) > 0 {
 		tools := []any{}
@@ -127,4 +124,49 @@ func (q RelayRequest) CodexUpstream() ([]byte, error) {
 		}
 	}
 	return json.Marshal(root)
+}
+
+// CodexServesServiceTier reports whether the OAuth backend serves the tier
+// directly; the rest return a 400 and are dropped by CodexUpstream.
+func CodexServesServiceTier(tier string) bool {
+	return tier == "auto" || tier == "default"
+}
+
+// ClampReasoningEffort maps a caller-requested reasoning effort to a value the
+// Codex backend serves. It rejects 'none' and 'minimal' with a 400, and both
+// mean "as little reasoning as possible", so they clamp to its lowest level.
+func ClampReasoningEffort(effort string) string {
+	if effort == "none" || effort == "minimal" {
+		return "low"
+	}
+	return effort
+}
+
+// ClampResponsesReasoning clamps a native Responses payload's reasoning effort
+// the same way converted Codex requests are clamped, preserving unknown fields
+// verbatim. It reports whether the effort was rewritten.
+func ClampResponsesReasoning(request map[string]json.RawMessage) bool {
+	raw, exists := request["reasoning"]
+	if !exists || len(raw) == 0 {
+		return false
+	}
+	var reasoning map[string]json.RawMessage
+	if json.Unmarshal(raw, &reasoning) != nil {
+		return false
+	}
+	var effort string
+	if json.Unmarshal(reasoning["effort"], &effort) != nil {
+		return false
+	}
+	clamped := ClampReasoningEffort(effort)
+	if effort == clamped {
+		return false
+	}
+	reasoning["effort"] = json.RawMessage(`"` + clamped + `"`)
+	updated, err := json.Marshal(reasoning)
+	if err != nil {
+		return false
+	}
+	request["reasoning"] = updated
+	return true
 }

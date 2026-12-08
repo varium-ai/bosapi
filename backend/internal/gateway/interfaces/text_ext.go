@@ -98,6 +98,7 @@ func (a *app) compact(w http.ResponseWriter, r *http.Request, p provider) {
 	request["input"], _ = json.Marshal(input)
 	request["stream"] = json.RawMessage("true")
 	request["store"] = json.RawMessage("false")
+	gatewayinfra.ClampResponsesReasoning(request)
 	if len(request["instructions"]) == 0 {
 		request["instructions"] = json.RawMessage(`""`)
 	}
