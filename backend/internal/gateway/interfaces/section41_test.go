@@ -167,6 +167,7 @@ func TestWebSocketTerminalWithoutUsageFlushesCurrentTurn(t *testing.T) {
 
 func TestCompactReturnsCompactionItem(t *testing.T) {
 	a := testApp(t)
+	a.usageQueue = make(chan usageEvent, 8)
 	key := "sk-gw-" + random(32)
 	a.data.Providers = []provider{{ID: 1, Type: "oauth", Status: "active", AccessToken: "token", AccountID: "account", ExpiresAt: time.Now().Add(time.Hour)}}
 	a.data.Keys = []apiKey{{ID: 1, Hash: digest(key), Status: "active", ProviderID: 1}}
@@ -175,7 +176,7 @@ func TestCompactReturnsCompactionItem(t *testing.T) {
 		if json.NewDecoder(r.Body).Decode(&payload) != nil || !bytes.Contains(payload["input"], []byte("compaction_trigger")) {
 			t.Fatal("compact trigger missing")
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"compaction\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"output\":[]}}\n\n"))}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"compaction\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"output\":[],\"usage\":{\"input_tokens\":100,\"output_tokens\":10,\"input_tokens_details\":{\"cached_tokens\":90,\"cache_write_tokens\":5}}}}\n\n"))}, nil
 	})}
 	r := httptest.NewRequest("POST", "/v1/responses/compact", strings.NewReader(`{"model":"gpt-test","input":[{"role":"user","content":"hello"}]}`))
 	r.Header.Set("Authorization", "Bearer "+key)
@@ -183,5 +184,13 @@ func TestCompactReturnsCompactionItem(t *testing.T) {
 	a.routes().ServeHTTP(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "compaction") {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
+	}
+	select {
+	case event := <-a.usageQueue:
+		if event.Metrics.InputTokens != 100 || event.Metrics.CacheReadTokens != 90 || event.Metrics.CacheWriteTokens != 5 || event.Metrics.TotalTokens != 110 {
+			t.Fatalf("compaction usage=%+v", event.Metrics)
+		}
+	default:
+		t.Fatal("compaction usage missing")
 	}
 }

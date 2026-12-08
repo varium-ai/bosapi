@@ -11,8 +11,17 @@ import (
 	"gorm.io/gorm"
 )
 
+// UsageObservation distinguishes measured zeros from unavailable cache counters.
+type UsageObservation struct {
+	UsageStatus        string `gorm:"size:16;not null;default:unknown"`
+	CacheReadObserved  bool   `gorm:"not null"`
+	CacheWriteObserved bool   `gorm:"not null"`
+	UsageError         string `gorm:"size:64;not null;default:''"`
+}
+
 // UsageRecord maps safe gateway request metadata to its dedicated table.
 type UsageRecord struct {
+	UsageObservation     `gorm:"embedded"`
 	ID                   uint64  `gorm:"primaryKey"`
 	RequestID            string  `gorm:"size:128;not null;uniqueIndex:uq_usage_request_usage,priority:1"`
 	UsageID              string  `gorm:"size:64;not null;uniqueIndex:uq_usage_request_usage,priority:2"`
@@ -41,6 +50,7 @@ type UsageRecord struct {
 
 // GatewayUsageRecord contains usage metadata collected by the gateway adapter.
 type GatewayUsageRecord struct {
+	UsageObservation
 	RequestID            string
 	UsageID              string
 	OrganizationID       uint64
@@ -73,7 +83,8 @@ func (repository *KeyRepository) RecordGatewayUsage(ctx context.Context, value G
 		return err
 	}
 	record := UsageRecord{
-		RequestID: value.RequestID, UsageID: value.UsageID, OrganizationID: value.OrganizationID, APIKeyID: value.APIKeyID,
+		UsageObservation: value.UsageObservation,
+		RequestID:        value.RequestID, UsageID: value.UsageID, OrganizationID: value.OrganizationID, APIKeyID: value.APIKeyID,
 		Model: value.Model, Endpoint: value.Endpoint, StatusCode: value.StatusCode, ErrorCode: value.ErrorCode,
 		InputTokens: value.InputTokens, CacheReadTokens: value.CacheReadTokens, CacheWriteTokens: value.CacheWriteTokens,
 		CacheReadCostAmount: value.CacheReadCostAmount, CacheWriteCostAmount: value.CacheWriteCostAmount,
@@ -312,5 +323,5 @@ func usageQuery(database *gorm.DB, filter domain.UsageFilter) *gorm.DB {
 }
 
 func usageDomain(record UsageRecord) domain.UsageRecord {
-	return domain.UsageRecord{ID: record.ID, RequestID: record.RequestID, APIKeyID: record.APIKeyID, Model: record.Model, UpstreamModel: record.UpstreamModel, Endpoint: record.Endpoint, StatusCode: record.StatusCode, InputTokens: record.InputTokens, CacheReadTokens: record.CacheReadTokens, CacheWriteTokens: record.CacheWriteTokens, CacheReadCostAmount: record.CacheReadCostAmount, CacheWriteCostAmount: record.CacheWriteCostAmount, OutputTokens: record.OutputTokens, TotalTokens: record.TotalTokens, CostAmount: record.CostAmount, IsStream: record.IsStream, DurationMillis: record.DurationMillis, FirstTokenMillis: record.FirstTokenMillis, CreatedAt: record.CreatedAt}
+	return domain.UsageRecord{UsageStatus: record.UsageStatus, CacheReadObserved: record.CacheReadObserved, CacheWriteObserved: record.CacheWriteObserved, UsageError: record.UsageError, ID: record.ID, RequestID: record.RequestID, APIKeyID: record.APIKeyID, Model: record.Model, UpstreamModel: record.UpstreamModel, Endpoint: record.Endpoint, StatusCode: record.StatusCode, InputTokens: record.InputTokens, CacheReadTokens: record.CacheReadTokens, CacheWriteTokens: record.CacheWriteTokens, CacheReadCostAmount: record.CacheReadCostAmount, CacheWriteCostAmount: record.CacheWriteCostAmount, OutputTokens: record.OutputTokens, TotalTokens: record.TotalTokens, CostAmount: record.CostAmount, IsStream: record.IsStream, DurationMillis: record.DurationMillis, FirstTokenMillis: record.FirstTokenMillis, CreatedAt: record.CreatedAt}
 }

@@ -26,9 +26,9 @@ func TestAdminUsageIncludesSplitTokens(t *testing.T) {
 	}
 	repository := NewAdminUsageRepository(database)
 	mock.ExpectQuery("SELECT count.*FROM usage_logs_read AS usage_logs").WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectQuery("SELECT .*organization_name.*api_key_name.*FROM usage_logs_read AS usage_logs.*LEFT JOIN organizations AS org.*LEFT JOIN api_keys AS api_key").WillReturnRows(sqlmock.NewRows([]string{"id", "organization_name", "api_key_name", "input_tokens", "output_tokens", "total_tokens", "created_at"}).AddRow(1, "Platform", "example-key", 11, 7, 18, time.Now()))
+	mock.ExpectQuery("SELECT .*organization_name.*api_key_name.*FROM usage_logs_read AS usage_logs.*LEFT JOIN organizations AS org.*LEFT JOIN api_keys AS api_key").WillReturnRows(sqlmock.NewRows([]string{"id", "organization_name", "api_key_name", "input_tokens", "output_tokens", "total_tokens", "created_at", "usage_status", "cache_read_observed", "cache_write_observed", "usage_error"}).AddRow(1, "Platform", "example-key", 11, 7, 18, time.Now(), "incomplete", true, false, "incomplete_sse_frame"))
 	items, _, err := repository.ListAdminUsage(context.Background(), domain.AdminUsageFilter{}, 1, 20)
-	if err != nil || len(items) != 1 || items[0].OrganizationName != "Platform" || items[0].APIKeyName != "example-key" || items[0].InputTokens != 11 || items[0].OutputTokens != 7 {
+	if err != nil || len(items) != 1 || items[0].OrganizationName != "Platform" || items[0].APIKeyName != "example-key" || items[0].InputTokens != 11 || items[0].OutputTokens != 7 || items[0].UsageStatus != "incomplete" || !items[0].CacheReadObserved || items[0].CacheWriteObserved || items[0].UsageError != "incomplete_sse_frame" {
 		t.Fatalf("items=%+v err=%v", items, err)
 	}
 	for _, period := range []string{"total", "daily", "weekly", "monthly"} {

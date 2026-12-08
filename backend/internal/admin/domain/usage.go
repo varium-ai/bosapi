@@ -37,6 +37,10 @@ func IPUsageWindow(minutes int) (time.Duration, bool) {
 
 // AdminUsageRecord contains body-free request metadata for administrators.
 type AdminUsageRecord struct {
+	UsageStatus          string    `json:"usage_status"`
+	CacheReadObserved    bool      `json:"cache_read_observed"`
+	CacheWriteObserved   bool      `json:"cache_write_observed"`
+	UsageError           string    `json:"usage_error,omitempty"`
 	ID                   uint64    `json:"id"`
 	RequestID            string    `json:"request_id"`
 	OrganizationID       uint64    `json:"organization_id"`
@@ -151,10 +155,15 @@ type AdminOrganizationTokenRank struct {
 
 // UsageSnapshotMetadata describes display freshness, never accounting state.
 type UsageSnapshotMetadata struct {
-	ID          string    `json:"snapshot_id,omitempty"`
-	GeneratedAt time.Time `json:"generated_at,omitempty"`
-	ValidUntil  time.Time `json:"valid_until,omitempty"`
-	Status      string    `json:"status"`
+	SourceMode       string     `json:"source_mode,omitempty"`
+	PendingRecords   int        `json:"pending_records"`
+	PendingSaturated bool       `json:"pending_saturated"`
+	OldestPendingAt  *time.Time `json:"oldest_pending_at,omitempty"`
+	BusinessTimezone string     `json:"business_timezone,omitempty"`
+	ID               string     `json:"snapshot_id,omitempty"`
+	GeneratedAt      time.Time  `json:"generated_at,omitempty"`
+	ValidUntil       time.Time  `json:"valid_until,omitempty"`
+	Status           string     `json:"status"`
 }
 type AdminUsageAggregateSnapshot struct {
 	Items    []AdminUsagePoint      `json:"items"`

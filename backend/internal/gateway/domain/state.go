@@ -90,7 +90,9 @@ type ModelUsage struct {
 
 // GatewayData is the encrypted local gateway aggregate.
 type GatewayData struct {
-	Providers []Provider       `json:"providers"`
-	Keys      []APIKey         `json:"keys"`
-	Usage     map[string]Usage `json:"usage,omitempty"`
+	// Bounded replay receipts for locally persisted WebSocket response settlements.
+	RealtimeUsageReceipts map[string]time.Time `json:"realtime_usage_receipts,omitempty"`
+	Providers             []Provider           `json:"providers"`
+	Keys                  []APIKey             `json:"keys"`
+	Usage                 map[string]Usage     `json:"usage,omitempty"`
 }

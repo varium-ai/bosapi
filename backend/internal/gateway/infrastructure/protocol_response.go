@@ -53,6 +53,8 @@ func (reply *RelayReply) ObserveUsage(value map[string]any, format string) {
 		}
 		if _, exists := usage["cache_creation_input_tokens"]; exists {
 			reply.CacheWrite = relayInt(usage["cache_creation_input_tokens"])
+		} else if creation, ok := usage["cache_creation"].(map[string]any); ok {
+			reply.CacheWrite = relayInt(creation["ephemeral_5m_input_tokens"]) + relayInt(creation["ephemeral_1h_input_tokens"])
 		}
 	} else if usage, ok := value["usageMetadata"].(map[string]any); ok {
 		reply.HasUsage = true
@@ -65,8 +67,12 @@ func (reply *RelayReply) ObserveUsage(value map[string]any, format string) {
 func (reply RelayReply) ChatUsage() map[string]any {
 	input := reply.Input + reply.CacheRead + reply.CacheWrite
 	usage := map[string]any{"prompt_tokens": input, "completion_tokens": reply.Output, "total_tokens": input + reply.Output}
-	if reply.CacheRead > 0 {
-		usage["prompt_tokens_details"] = map[string]any{"cached_tokens": reply.CacheRead}
+	if reply.CacheRead > 0 || reply.CacheWrite > 0 {
+		details := map[string]any{"cached_tokens": reply.CacheRead}
+		if reply.CacheWrite > 0 {
+			details["cache_write_tokens"] = reply.CacheWrite
+		}
+		usage["prompt_tokens_details"] = details
 	}
 	if reply.Thoughts > 0 {
 		usage["completion_tokens_details"] = map[string]any{"reasoning_tokens": reply.Thoughts}

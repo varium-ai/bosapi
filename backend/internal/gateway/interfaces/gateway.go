@@ -81,20 +81,35 @@ type usageMetrics struct {
 	CacheWriteCost float64
 	CostKnown      bool
 
-	Known    bool
-	Realtime bool
+	Known              bool
+	Realtime           bool
+	CacheReadObserved  bool
+	CacheWriteObserved bool
 }
 
 type usageMetricsState struct {
-	metrics       usageMetrics
-	model         string
-	streamBuffer  []byte
-	streaming     bool
-	streamFailure errorcode.Code
-	realtimeTurn  usageMetrics
+	metrics          usageMetrics
+	model            string
+	streamBuffer     []byte
+	streaming        bool
+	streamFailure    errorcode.Code
+	realtimeTurn     usageMetrics
+	anthropicUsage   map[string]any
+	streamCR         bool
+	streamDiscard    bool
+	usageError       string
+	realtimeSettled  bool
+	settlement       *realtimeSettlement
+	settlementFailed bool
+}
+
+type realtimeSettlement struct {
+	RequestID, UsageID, Model string
+	At                        time.Time
 }
 
 type usageEvent struct {
+	Observation      userinfra.UsageObservation
 	CreatedAt        time.Time
 	Context          context.Context
 	RequestID        string
@@ -1408,12 +1423,18 @@ func (a *app) recordRequest(r *http.Request, provider provider, status int, dura
 		model, _ = r.Context().Value(gatewayModelRequestKey{}).(string)
 	}
 	state := usageState(r)
+	if state != nil && state.realtimeSettled {
+		return
+	}
 	status, responseCode = gatewayRequestResult(r, status, responseCode)
 	if model == "" && state != nil {
 		model = state.model
 	}
 	if model == "" {
 		model = "unknown"
+	}
+	if state != nil && state.settlement != nil && state.settlement.Model != "" {
+		model = state.settlement.Model
 	}
 	metrics, _ := r.Context().Value(gatewayUsageContextKey{}).(usageMetrics)
 	if state != nil {
@@ -1428,6 +1449,9 @@ func (a *app) recordRequest(r *http.Request, provider provider, status int, dura
 	requestID := r.Header.Get("X-Request-ID")
 	if requestID == "" {
 		requestID = "req_" + random(16)
+	}
+	if state != nil && state.settlement != nil {
+		requestID = state.settlement.RequestID
 	}
 	logMetadata := httpapi.LogMetadataFromContext(r.Context())
 	logMetadata.RequestID = requestID
@@ -1445,18 +1469,52 @@ func (a *app) recordRequest(r *http.Request, provider provider, status int, dura
 	isStream := state != nil && state.streaming || strings.HasSuffix(gatewayPath(r), ":streamGenerateContent") || metrics.Realtime || strings.Contains(strings.ToLower(r.Header.Get("Accept")), "text/event-stream")
 	persistent, _ := r.Context().Value(gatewayPersistentKeyRequestKey{}).(bool)
 	event := usageEvent{CreatedAt: time.Now().UTC(), Context: logContext, RequestID: requestID, UsageID: "usage_" + random(16), Key: key, KeyHash: keyHash, Model: model, Status: status, ErrorCode: responseCode, Duration: duration, Metrics: metrics, Endpoint: endpoint, IsStream: isStream, ClientIP: clientIPBytes(requestClientIP(r)), Persistent: persistent}
+	if state != nil && state.settlement != nil {
+		event.UsageID = state.settlement.UsageID
+		event.CreatedAt = state.settlement.At
+	}
 	event.FirstTokenMillis = firstTokenState(r.Context()).elapsedMillis()
-	if err := a.settleGatewayQuota(event); err != nil {
+	observation, reason := "missing", "no_usage"
+	if metrics.Known {
+		observation, reason = "observed", ""
+	}
+	if state != nil && state.usageError != "" {
+		observation, reason = "incomplete", state.usageError
+	}
+	event.Observation = userinfra.UsageObservation{UsageStatus: observation, UsageError: reason, CacheReadObserved: metrics.CacheReadObserved, CacheWriteObserved: metrics.CacheWriteObserved}
+	transport := "json"
+	if isStream {
+		transport = "sse"
+	}
+	if metrics.Realtime {
+		transport = "websocket"
+	}
+	logging.Printf(logContext, "INFO", "gateway.usage.observation", "api_key_id=%d account_id=%d endpoint=%s model=%s transport=%s usage_status=%s reason=%s cache_read_observed=%t cache_write_observed=%t input_tokens=%d cache_read_tokens=%d cache_write_tokens=%d output_tokens=%d", key.ID, provider.ID, endpoint, model, transport, observation, reason, metrics.CacheReadObserved, metrics.CacheWriteObserved, metrics.InputTokens, metrics.CacheReadTokens, metrics.CacheWriteTokens, metrics.OutputTokens)
+	inserted := true
+	var settlementErr error
+	if event.Persistent {
+		settlementErr = a.settleGatewayQuota(event)
+	} else {
+		inserted, settlementErr = a.settleLocalQuotaOnce(event)
+	}
+	if err := settlementErr; err != nil {
+		if state != nil {
+			state.settlementFailed = true
+		}
 		a.usageQueueFailed.Add(1)
 		logging.Printf(logContext, "ERROR", "gateway.quota.persist_failed", "api_key_id=%d err=%v", key.ID, err)
 		if admission, ok := r.Context().Value(gatewayQuotaAdmissionRequestKey{}).(*quotaAdmission); ok && admission != nil {
 			admission.pending = &event
 		}
-		if event.Persistent && key.OrgID > 0 && a.organizationQuota != nil {
+		if event.Persistent && key.OrgID > 0 {
 			a.retainOrganizationReceipt(event)
 			a.persistOrganizationReceipt(event)
 		}
 	}
+	if settlementErr == nil && !inserted {
+		return
+	}
+
 	if metrics.Known {
 		logging.Printf(logContext, "INFO", "gateway.usage.recorded", "api_key_id=%d model=%s input_tokens=%d output_tokens=%d total_tokens=%d cost=%.8f", key.ID, model, metrics.InputTokens, metrics.OutputTokens, metrics.TotalTokens, metrics.Cost)
 	} else {
@@ -1716,7 +1774,8 @@ func extractUsage(value map[string]any) usageMetrics {
 	if usage, ok := value["usageMetadata"].(map[string]any); ok {
 		input := numberValue(usage["promptTokenCount"])
 		output := numberValue(usage["candidatesTokenCount"]) + numberValue(usage["thoughtsTokenCount"])
-		return usageMetrics{Known: true, InputTokens: input, OutputTokens: output, TotalTokens: input + output, CacheReadTokens: numberValue(usage["cachedContentTokenCount"])}
+		_, readObserved := usage["cachedContentTokenCount"]
+		return usageMetrics{Known: true, InputTokens: input, OutputTokens: output, TotalTokens: input + output, CacheReadTokens: numberValue(usage["cachedContentTokenCount"]), CacheReadObserved: readObserved}
 	}
 	if usage, ok := value["usage"].(map[string]any); ok {
 		return extractUsageFields(usage)
@@ -1732,7 +1791,18 @@ func extractUsage(value map[string]any) usageMetrics {
 }
 
 func extractUsageFields(usage map[string]any) usageMetrics {
-	metric := usageMetrics{Known: true}
+	metric := usageMetrics{}
+	for _, field := range []string{"input_tokens", "prompt_tokens", "output_tokens", "completion_tokens", "total_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "cache_creation", "prompt_cache_hit_tokens", "prompt_cache_miss_tokens", "prompt_tokens_details", "input_tokens_details", "cost"} {
+		if _, ok := usage[field]; ok {
+			metric.Known = true
+			break
+		}
+	}
+	if !metric.Known {
+		return metric
+	}
+	_, metric.CacheReadObserved = usage["cache_read_input_tokens"]
+	_, metric.CacheWriteObserved = usage["cache_creation_input_tokens"]
 	metric.InputTokens = numberValue(usage["input_tokens"])
 	if metric.InputTokens == 0 {
 		metric.InputTokens = numberValue(usage["prompt_tokens"])
@@ -1743,22 +1813,49 @@ func extractUsageFields(usage map[string]any) usageMetrics {
 	}
 	metric.CacheReadTokens = numberValue(usage["cache_read_input_tokens"])
 	metric.CacheWriteTokens = numberValue(usage["cache_creation_input_tokens"])
+	if creation, ok := usage["cache_creation"].(map[string]any); ok && !metric.CacheWriteObserved {
+		for _, name := range []string{"ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"} {
+			if value, exists := creation[name]; exists {
+				metric.CacheWriteObserved = true
+				metric.CacheWriteTokens += numberValue(value)
+			}
+		}
+	}
 	metric.InputTokens += metric.CacheReadTokens + metric.CacheWriteTokens
 	// DeepSeek reports cache hits and misses in OpenAI-compatible usage.
 	if hit := numberValue(usage["prompt_cache_hit_tokens"]); hit > metric.CacheReadTokens {
 		metric.CacheReadTokens = hit
 	}
-	if metric.InputTokens == 0 {
-		if miss := numberValue(usage["prompt_cache_miss_tokens"]); miss > 0 {
-			metric.InputTokens = metric.CacheReadTokens + miss
+	if _, ok := usage["prompt_cache_hit_tokens"]; ok {
+		metric.CacheReadObserved = true
+	}
+	_, hasWireInput := usage["input_tokens"]
+	_, hasWirePrompt := usage["prompt_tokens"]
+	if !hasWireInput && !hasWirePrompt {
+		if miss, ok := usage["prompt_cache_miss_tokens"]; ok {
+			metric.InputTokens = metric.CacheReadTokens + numberValue(miss)
 		}
 	}
 	if details, ok := usage["prompt_tokens_details"].(map[string]any); ok {
+		if _, ok := details["cached_tokens"]; ok {
+			metric.CacheReadObserved = true
+		}
+		if value, ok := details["cache_write_tokens"]; ok {
+			metric.CacheWriteObserved = true
+			metric.CacheWriteTokens = numberValue(value)
+		}
 		if cached := numberValue(details["cached_tokens"]); cached > metric.CacheReadTokens {
 			metric.CacheReadTokens = cached
 		}
 	}
 	if details, ok := usage["input_tokens_details"].(map[string]any); ok {
+		if _, ok := details["cached_tokens"]; ok {
+			metric.CacheReadObserved = true
+		}
+		if value, ok := details["cache_write_tokens"]; ok {
+			metric.CacheWriteObserved = true
+			metric.CacheWriteTokens = numberValue(value)
+		}
 		if cached := numberValue(details["cached_tokens"]); cached > metric.CacheReadTokens {
 			metric.CacheReadTokens = cached
 		}
@@ -1766,6 +1863,7 @@ func extractUsageFields(usage map[string]any) usageMetrics {
 	if metric.CacheReadTokens > metric.InputTokens {
 		metric.CacheReadTokens = metric.InputTokens
 	}
+	metric.CacheWriteTokens = min(metric.CacheWriteTokens, max(0, metric.InputTokens-metric.CacheReadTokens))
 	metric.TotalTokens = numberValue(usage["total_tokens"])
 	_, hasInput := usage["input_tokens"]
 	_, hasPrompt := usage["prompt_tokens"]
@@ -1786,7 +1884,7 @@ func usageHasTokens(metric usageMetrics) bool {
 }
 
 func addUsageTotals(destination *usageMetrics, source usageMetrics) {
-	if destination == nil || !usageHasTokens(source) {
+	if destination == nil || !source.Known {
 		return
 	}
 	destination.InputTokens += source.InputTokens
@@ -1797,6 +1895,8 @@ func addUsageTotals(destination *usageMetrics, source usageMetrics) {
 	destination.Cost += source.Cost
 	destination.CostKnown = destination.CostKnown || source.CostKnown
 	destination.Known = true
+	destination.CacheReadObserved = destination.CacheReadObserved || source.CacheReadObserved
+	destination.CacheWriteObserved = destination.CacheWriteObserved || source.CacheWriteObserved
 	if destination.TotalTokens == 0 {
 		destination.TotalTokens = destination.InputTokens + destination.OutputTokens
 	}
@@ -1828,6 +1928,8 @@ func mergeUsageNonZero(destination *usageMetrics, source usageMetrics) {
 		destination.Cost = source.Cost
 	}
 	destination.Known = destination.Known || source.Known
+	destination.CacheReadObserved = destination.CacheReadObserved || source.CacheReadObserved
+	destination.CacheWriteObserved = destination.CacheWriteObserved || source.CacheWriteObserved
 	if destination.TotalTokens == 0 {
 		destination.TotalTokens = destination.InputTokens + destination.OutputTokens
 	}
@@ -1888,6 +1990,24 @@ func observeUsageValue(state *usageMetricsState, value map[string]any, eventType
 		eventType = declaredType
 	}
 	metric := extractUsage(value)
+	// Anthropic deltas contain partial, cumulative buckets. Merge the wire
+	// fields before normalization so ordinary input never replaces total input.
+	if eventType == "message_start" || eventType == "message_delta" {
+		wire, _ := value["usage"].(map[string]any)
+		if message, ok := value["message"].(map[string]any); ok {
+			wire, _ = message["usage"].(map[string]any)
+		}
+		if wire != nil {
+			if state.anthropicUsage == nil || eventType == "message_start" {
+				state.anthropicUsage = make(map[string]any)
+			}
+			for name, count := range wire {
+				state.anthropicUsage[name] = count
+			}
+			state.metrics = extractUsageFields(state.anthropicUsage)
+			return
+		}
+	}
 	if !metric.Known && state.metrics.Realtime && usageEventIsTerminal(eventType) {
 		addUsageTotals(&state.metrics, state.realtimeTurn)
 		state.realtimeTurn = usageMetrics{Realtime: true}
@@ -1920,6 +2040,7 @@ func observeSSEBlock(state *usageMetricsState, block []byte, observers ...func(m
 	}
 	var value map[string]any
 	if json.Unmarshal([]byte(payload), &value) != nil {
+		state.usageError = "invalid_sse_json"
 		return
 	}
 	for _, observe := range observers {
@@ -1928,26 +2049,59 @@ func observeSSEBlock(state *usageMetricsState, block []byte, observers ...func(m
 	observeUsageValue(state, value, eventType)
 }
 
+const maxUsageSSEFrame = 16 << 20
+
 func observeSSEUsage(state *usageMetricsState, chunk []byte, final bool, observers ...func(map[string]any, string)) {
 	if state == nil {
 		return
 	}
-	state.streamBuffer = append(state.streamBuffer, chunk...)
-	state.streamBuffer = bytes.ReplaceAll(state.streamBuffer, []byte("\r\n"), []byte("\n"))
-	const maxStreamBuffer = 1 << 20
-	if len(state.streamBuffer) > maxStreamBuffer {
-		state.streamBuffer = append([]byte(nil), state.streamBuffer[len(state.streamBuffer)-maxStreamBuffer:]...)
-	}
-	for {
-		separator := bytes.Index(state.streamBuffer, []byte("\n\n"))
-		if separator < 0 {
-			break
+	consume := func(b byte) {
+		state.streamBuffer = append(state.streamBuffer, b)
+		n := len(state.streamBuffer)
+		if n >= 2 && b == '\n' && state.streamBuffer[n-2] == '\n' {
+			if !state.streamDiscard {
+				observeSSEBlock(state, state.streamBuffer[:n-2], observers...)
+			}
+			state.streamBuffer = state.streamBuffer[:0]
+			state.streamDiscard = false
+		} else if n > maxUsageSSEFrame+1 {
+			state.usageError = "sse_frame_too_large"
+			state.streamDiscard = true
+			state.streamBuffer = state.streamBuffer[:0]
+			if b == '\n' {
+				state.streamBuffer = append(state.streamBuffer, b)
+			}
+		} else if state.streamDiscard && n > 2 {
+			state.streamBuffer = state.streamBuffer[:0]
+			if b == '\n' {
+				state.streamBuffer = append(state.streamBuffer, b)
+			}
 		}
-		observeSSEBlock(state, state.streamBuffer[:separator], observers...)
-		state.streamBuffer = state.streamBuffer[separator+2:]
 	}
+	for _, b := range chunk {
+		if state.streamCR {
+			state.streamCR = false
+			consume('\n')
+			if b == '\n' {
+				continue
+			}
+		}
+		if b == '\r' {
+			state.streamCR = true
+			continue
+		}
+		consume(b)
+	}
+	if final && state.streamCR {
+		state.streamCR = false
+		consume('\n')
+	}
+
 	if final && len(state.streamBuffer) > 0 {
-		observeSSEBlock(state, state.streamBuffer, observers...)
+		state.usageError = "incomplete_sse_frame"
+		if !state.streamDiscard {
+			observeSSEBlock(state, state.streamBuffer, observers...)
+		}
 		state.streamBuffer = nil
 	}
 }

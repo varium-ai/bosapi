@@ -14,7 +14,8 @@ import (
 func TestGatewayQuotaRetryRecordRoundTrip(t *testing.T) {
 	firstToken := uint32(123)
 	original := GatewayUsageRecord{
-		RequestID: "req_retry", UsageID: "usage_retry", OrganizationID: 9, APIKeyID: 7,
+		UsageObservation: UsageObservation{UsageStatus: "incomplete", CacheReadObserved: true, UsageError: "sse_frame_too_large"},
+		RequestID:        "req_retry", UsageID: "usage_retry", OrganizationID: 9, APIKeyID: 7,
 		Model: "model", Endpoint: "chat/completions", StatusCode: 502, ErrorCode: "upstream_error",
 		InputTokens: 11, CacheReadTokens: 2, CacheWriteTokens: 3, CacheReadCostAmount: 0.000001,
 		CacheWriteCostAmount: 0.000002, OutputTokens: 13, TotalTokens: 29, CostAmount: 0.00012345,
@@ -24,6 +25,9 @@ func TestGatewayQuotaRetryRecordRoundTrip(t *testing.T) {
 	got := newGatewayQuotaRetryRecord(original).gatewayUsageRecord()
 	if got.RequestID != original.RequestID || got.UsageID != original.UsageID || got.OrganizationID != original.OrganizationID || got.APIKeyID != original.APIKeyID {
 		t.Fatalf("identity changed: got=%+v want=%+v", got, original)
+	}
+	if got.UsageObservation != original.UsageObservation {
+		t.Fatalf("observation changed: got=%+v want=%+v", got, original)
 	}
 	if got.Model != original.Model || got.Endpoint != original.Endpoint || got.StatusCode != original.StatusCode || got.ErrorCode != original.ErrorCode {
 		t.Fatalf("request metadata changed: got=%+v want=%+v", got, original)

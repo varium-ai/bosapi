@@ -184,7 +184,21 @@ func (reply *RelayReply) observeChatUsage(value map[string]any) {
 	reply.HasUsage = true
 	details, _ := usage["prompt_tokens_details"].(map[string]any)
 	reply.CacheRead = relayInt(details["cached_tokens"])
-	reply.Input = relayInt(usage["prompt_tokens"]) - reply.CacheRead
+	if hit := relayInt(usage["prompt_cache_hit_tokens"]); hit > reply.CacheRead {
+		reply.CacheRead = hit
+	}
+	input := relayInt(usage["prompt_tokens"])
+	if _, ok := usage["prompt_tokens"]; !ok {
+		input = reply.CacheRead + relayInt(usage["prompt_cache_miss_tokens"])
+	}
+	if reply.CacheRead > input {
+		reply.CacheRead = input
+	}
+	reply.CacheWrite = max(int64(0), relayInt(details["cache_write_tokens"]))
+	if reply.CacheWrite > input-reply.CacheRead {
+		reply.CacheWrite = input - reply.CacheRead
+	}
+	reply.Input = input - reply.CacheRead - reply.CacheWrite
 	reply.Output = relayInt(usage["completion_tokens"])
 	completionDetails, _ := usage["completion_tokens_details"].(map[string]any)
 	reply.Thoughts = relayInt(completionDetails["reasoning_tokens"])
@@ -254,12 +268,29 @@ func ValidateChatRelayUsage(root map[string]any) error {
 	if !ok {
 		return conversionError("response.usage", "expected usage metrics")
 	}
+	input := relayInt(usage["prompt_tokens"])
+	_, hasPrompt := usage["prompt_tokens"]
+	if !hasPrompt {
+		for _, name := range []string{"prompt_cache_hit_tokens", "prompt_cache_miss_tokens"} {
+			if err := validateChatTokenCount(usage[name], "response.usage."+name); err != nil {
+				return err
+			}
+		}
+		hit, miss := relayInt(usage["prompt_cache_hit_tokens"]), relayInt(usage["prompt_cache_miss_tokens"])
+		if hit > (1<<63-1)-miss {
+			return conversionError("response.usage", "input token count exceeds the supported range")
+		}
+		input = hit + miss
+	}
 	for _, name := range []string{"prompt_tokens", "completion_tokens"} {
+		if name == "prompt_tokens" && !hasPrompt {
+			continue
+		}
 		if err := validateChatTokenCount(usage[name], "response.usage."+name); err != nil {
 			return err
 		}
 	}
-	if relayInt(usage["prompt_tokens"]) > (1<<63-1)-relayInt(usage["completion_tokens"]) {
+	if input > (1<<63-1)-relayInt(usage["completion_tokens"]) {
 		return conversionError("response.usage", "total token count exceeds the supported range")
 	}
 	if value := usage["prompt_tokens_details"]; value != nil {
@@ -271,9 +302,29 @@ func ValidateChatRelayUsage(root map[string]any) error {
 			if err := validateChatTokenCount(value, "response.usage.prompt_tokens_details.cached_tokens"); err != nil {
 				return err
 			}
-			if relayInt(value) > relayInt(usage["prompt_tokens"]) {
+			if relayInt(value) > input {
 				return conversionError("response.usage.prompt_tokens_details.cached_tokens", "cached tokens exceed prompt tokens")
 			}
+		}
+	}
+	for _, field := range []string{"prompt_cache_hit_tokens", "prompt_cache_miss_tokens"} {
+		if count, ok := usage[field]; ok {
+			if err := validateChatTokenCount(count, "response.usage."+field); err != nil {
+				return err
+			}
+		}
+	}
+	details, _ := usage["prompt_tokens_details"].(map[string]any)
+	read := max(relayInt(details["cached_tokens"]), relayInt(usage["prompt_cache_hit_tokens"]))
+	if read > input {
+		return conversionError("response.usage", "cache reads exceed prompt tokens")
+	}
+	if count, ok := details["cache_write_tokens"]; ok {
+		if err := validateChatTokenCount(count, "response.usage.prompt_tokens_details.cache_write_tokens"); err != nil {
+			return err
+		}
+		if relayInt(count) > input-read {
+			return conversionError("response.usage", "cache buckets exceed prompt tokens")
 		}
 	}
 	if value := usage["completion_tokens_details"]; value != nil {

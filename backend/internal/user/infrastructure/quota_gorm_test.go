@@ -199,7 +199,12 @@ func expectUsageInsert(mock sqlmock.Sqlmock, record GatewayUsageRecord, insertEr
 	mock.ExpectQuery(`SELECT EXISTS\(SELECT 1 FROM usage_logs WHERE request_id = \? AND usage_id = \?\)`).
 		WithArgs(record.RequestID, record.UsageID).WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
 
+	status := record.UsageStatus
+	if status == "" {
+		status = "unknown"
+	}
 	insert := mock.ExpectExec("INSERT INTO `usage_logs_v2`").WithArgs(
+		status, record.CacheReadObserved, record.CacheWriteObserved, record.UsageError,
 		record.RequestID, record.UsageID, nil, record.OrganizationID, record.APIKeyID,
 		record.Model, nil, record.Endpoint, record.StatusCode, record.ErrorCode, record.InputTokens,
 		record.CacheReadTokens, record.CacheWriteTokens, record.CacheReadCostAmount, record.CacheWriteCostAmount,

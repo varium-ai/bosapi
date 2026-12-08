@@ -225,17 +225,26 @@ func codexReply(root map[string]any, fallback string) (gatewayinfra.RelayReply, 
 			}
 			reply.Thoughts = thoughts
 		}
-		if details, ok := usage["input_tokens_details"].(map[string]any); ok && details["cached_tokens"] != nil {
-			n, ok := details["cached_tokens"].(json.Number)
-			if !ok {
-				return reply, responseFieldError("usage.cached_tokens", "invalid cached token count")
+		if details, ok := usage["input_tokens_details"].(map[string]any); ok {
+			for _, field := range []string{"cached_tokens", "cache_write_tokens"} {
+				if details[field] == nil {
+					continue
+				}
+				n, ok := details[field].(json.Number)
+				if !ok {
+					return reply, responseFieldError("usage."+field, "invalid cache token count")
+				}
+				count, err := n.Int64()
+				if err != nil || count < 0 || count > reply.Input {
+					return reply, responseFieldError("usage."+field, "invalid cache token count")
+				}
+				if field == "cached_tokens" {
+					reply.CacheRead = count
+				} else {
+					reply.CacheWrite = count
+				}
+				reply.Input -= count
 			}
-			cached, e := n.Int64()
-			if e != nil || cached < 0 || cached > in {
-				return reply, responseFieldError("usage.cached_tokens", "invalid cached token count")
-			}
-			reply.CacheRead = cached
-			reply.Input -= cached
 		}
 	}
 	return reply, nil
@@ -257,18 +266,28 @@ func (a *app) convertCodexChat(w http.ResponseWriter, r *http.Request, body io.R
 	var reply gatewayinfra.RelayReply
 	completedItems := map[int64]any{}
 	terminal := false
+	frameIndex := 0
 	failConversion := func(err error) {
-		recordConversionFailure(r, errorcode.UnsupportedUpstreamFeature, err)
+		code := errorcode.UnsupportedUpstreamFeature
+		var upstreamFailure *upstreamStreamFailure
+		if errors.As(err, &upstreamFailure) {
+			code = errorcode.UpstreamError
+			recordGatewayFailure(r, "upstream_stream", code, "response.error", upstreamFailure.Error())
+			err = responseFieldError("error", upstreamFailure.Error())
+		} else {
+			recordConversionFailure(r, code, err)
+		}
 		if state := usageState(r); state != nil {
-			state.streamFailure = errorcode.UnsupportedUpstreamFeature
+			state.streamFailure = code
 		}
 		if q.Stream {
-			writeToolChunks(w, [][]byte{sseJSON("", conversionEnvelope("chat", errorcode.UnsupportedUpstreamFeature, err))})
+			writeToolChunks(w, [][]byte{sseJSON("", conversionEnvelope("chat", code, err))})
 		} else {
-			respond(w, 502, conversionEnvelope("chat", errorcode.UnsupportedUpstreamFeature, err))
+			respond(w, 502, conversionEnvelope("chat", code, err))
 		}
 	}
 	handle := func(raw string) error {
+		frameIndex++
 		if raw == "[DONE]" {
 			return nil
 		}
@@ -333,7 +352,7 @@ func (a *app) convertCodexChat(w http.ResponseWriter, r *http.Request, body io.R
 			if kind == "response.incomplete" {
 				details, _ := response["incomplete_details"].(map[string]any)
 				if response["status"] != "incomplete" || details["reason"] != "max_output_tokens" {
-					return responseFieldError("stream", "upstream response failed or was incomplete")
+					return codexStreamFailure(r, frameIndex, kind, event)
 				}
 			}
 			if output, ok := response["output"].([]any); ok && len(output) == 0 && len(completedItems) > 0 {
@@ -364,7 +383,7 @@ func (a *app) convertCodexChat(w http.ResponseWriter, r *http.Request, body io.R
 			terminal = true
 			return nil
 		case "response.failed", "error":
-			return responseFieldError("stream", "upstream response failed or was incomplete")
+			return codexStreamFailure(r, frameIndex, kind, event)
 		default:
 			return responseFieldError("stream.type", "unsupported Responses event")
 		}

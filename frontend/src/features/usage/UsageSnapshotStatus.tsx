@@ -7,6 +7,11 @@ export interface UsageSnapshot {
   generated_at?: string;
   valid_until?: string;
   status: string;
+  source_mode?: string;
+  pending_records?: number;
+  pending_saturated?: boolean;
+  oldest_pending_at?: string;
+  business_timezone?: string;
 }
 export function snapshotUsable(snapshot?: UsageSnapshot) {
   return (
@@ -40,6 +45,37 @@ export function UsageSnapshotStatus({
       message={
         <div className="usage-snapshot-status__content">
           {note && <div className="usage-snapshot-status__note">{note}</div>}
+          {snapshot?.source_mode === 'materialized_rollups' && (
+            <div>
+              {t(
+                'usage.snapshot_rollup_note',
+                'Daily summaries exclude pending requests. Refresh runs asynchronously.',
+              )}{' '}
+              {t('usage.snapshot_pending', 'Pending at generation')}:{' '}
+              {snapshot.pending_records ?? 0}
+              {snapshot.pending_saturated ? '+' : ''}
+              {snapshot.oldest_pending_at && (
+                <>
+                  {' '}
+                  · {t('usage.snapshot_oldest_pending', 'Oldest pending request')}:{' '}
+                  {formatDateTime(snapshot.oldest_pending_at)}
+                </>
+              )}
+            </div>
+          )}
+          {snapshot?.source_mode && (
+            <div>
+              {t(
+                'usage.snapshot_cache_coverage',
+                'Historical records and responses without cache details have unknown cache coverage. Request details show — for unobserved counters.',
+              )}
+            </div>
+          )}
+          {snapshot?.business_timezone && (
+            <div>
+              {t('usage.snapshot_timezone', 'Business day timezone')}: {snapshot.business_timezone}
+            </div>
+          )}
           {snapshot && (
             <div className="usage-snapshot-status__metadata">
               <span>{t(`usage.snapshot_${status}`)}</span>

@@ -58,12 +58,12 @@ func MoveBatch(ctx context.Context, database *gorm.DB) (int, error) {
 			}
 			if err := tx.Exec(`INSERT INTO usage_logs_v2
 				(id, request_id, usage_id, user_id, organization_id, api_key_id, model, upstream_model, endpoint, status_code,
-				 error_code, input_tokens, cache_read_tokens, cache_write_tokens,
+				 usage_status, cache_read_observed, cache_write_observed, usage_error, error_code, input_tokens, cache_read_tokens, cache_write_tokens,
 				 cache_read_cost_amount, cache_write_cost_amount,
 				 output_tokens, total_tokens, cost_amount, client_ip, is_stream, duration_ms,
 				 first_token_ms, created_at, rollup_applied)
 				SELECT id, request_id, usage_id, user_id, organization_id, api_key_id, model, upstream_model, endpoint, status_code,
-				 error_code, input_tokens, cache_read_tokens, cache_write_tokens,
+				 usage_status, cache_read_observed, cache_write_observed, usage_error, error_code, input_tokens, cache_read_tokens, cache_write_tokens,
 				 cache_read_cost_amount, cache_write_cost_amount,
 				 output_tokens, total_tokens, cost_amount, client_ip, is_stream, duration_ms,
 				 first_token_ms, created_at, rollup_applied FROM usage_logs WHERE id IN ? AND created_at >= ?`, ids, state.RetainedFrom).Error; err != nil {

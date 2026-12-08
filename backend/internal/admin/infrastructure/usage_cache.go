@@ -30,7 +30,7 @@ func NewCachedAdminUsageRepository(database *gorm.DB, resolver ...*geoip.Resolve
 func NewSharedAdminUsageRepository(database *gorm.DB, client redis.UniversalClient, resolver ...*geoip.Resolver) *CachedAdminUsageRepository {
 	source := NewPreaggregatedAdminUsageRepository(database, resolver...)
 	source.materializedOnly = true
-	return &CachedAdminUsageRepository{AdminUsageRepository: source, cache: snapshot.New(client, "bos:admin-usage:v2:", 20*time.Minute, adminUsageCacheTTL, 64), ipCache: newIPUsageCache(client)}
+	return &CachedAdminUsageRepository{AdminUsageRepository: source, cache: snapshot.New(client, "bos:admin-usage:v3:", time.Minute, adminUsageCacheTTL, 64), ipCache: newIPUsageCache(client)}
 }
 
 // NewSharedPortalUsageRepository retains exact rollups plus pending usage while
@@ -39,12 +39,12 @@ func NewSharedPortalUsageRepository(database *gorm.DB, client redis.UniversalCli
 	source := NewPreaggregatedAdminUsageRepository(database, resolver...)
 	return &CachedAdminUsageRepository{
 		AdminUsageRepository: source,
-		cache:                snapshot.New(client, "bos:key-portal-usage:v2:", time.Minute, 5*time.Minute, 64),
+		cache:                snapshot.New(client, "bos:key-portal-usage:v3:", time.Minute, 5*time.Minute, 64),
 		ipCache:              newIPUsageCache(client),
 	}
 }
 func newCachedAdminUsageRepository(source domain.AdminUsageRepository) *CachedAdminUsageRepository {
-	return &CachedAdminUsageRepository{AdminUsageRepository: source, cache: snapshot.New(nil, "bos:admin-usage:test:", 20*time.Minute, adminUsageCacheTTL, 64), ipCache: newIPUsageCache(nil)}
+	return &CachedAdminUsageRepository{AdminUsageRepository: source, cache: snapshot.New(nil, "bos:admin-usage:test:", time.Minute, adminUsageCacheTTL, 64), ipCache: newIPUsageCache(nil)}
 }
 func (r *CachedAdminUsageRepository) Close() { r.cache.Close(); r.ipCache.Close() }
 
@@ -85,7 +85,11 @@ func (r *CachedAdminUsageRepository) load(ctx context.Context, filter domain.Adm
 		return nil, time.Time{}, err
 	}
 	data, err := json.Marshal(value)
-	return data, time.Time{}, err
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	envelope, marshalErr := json.Marshal(usageSnapshotEnvelope{Payload: data, Source: usageSnapshotSource{Mode: "unknown"}})
+	return envelope, time.Time{}, marshalErr
 }
 func (r *CachedAdminUsageRepository) DailyAdminOrganizationUsage(ctx context.Context, filter domain.AdminOrganizationUsageFilter, page, size int) (domain.AdminOrganizationUsageDashboard, error) {
 	if page < 1 || size < 1 || size > 100 {
@@ -111,10 +115,15 @@ func (r *CachedAdminUsageRepository) DailyAdminOrganizationUsage(ctx context.Con
 		result.Snapshot.Status = "replaced"
 		return result, nil
 	}
-	if err = json.Unmarshal(v.Data, &result); err != nil {
+	metadata := result.Snapshot
+	payload, decodeErr := usageSnapshotPayload(v, metadata)
+	if decodeErr != nil {
+		return result, decodeErr
+	}
+	if err = json.Unmarshal(payload, &result); err != nil {
 		return result, err
 	}
-	result.Snapshot = usageSnapshotMetadata(v)
+	result.Snapshot = metadata
 	start := int64(page-1) * int64(size)
 	if start >= int64(len(result.Items)) {
 		result.Items = []domain.AdminOrganizationUsagePoint{}
@@ -137,10 +146,27 @@ func (r *CachedAdminUsageRepository) AggregateAdminUsageSnapshot(ctx context.Con
 	if err != nil {
 		return result, err
 	}
-	err = json.Unmarshal(v.Data, &result.Items)
+	payload, decodeErr := usageSnapshotPayload(v, result.Snapshot)
+	if decodeErr != nil {
+		return result, decodeErr
+	}
+	err = json.Unmarshal(payload, &result.Items)
 	return result, err
 }
 func (r *CachedAdminUsageRepository) AggregateAdminUsage(ctx context.Context, filter domain.AdminUsageFilter, period string) ([]domain.AdminUsagePoint, error) {
 	result, err := r.AggregateAdminUsageSnapshot(ctx, filter, period)
 	return result.Items, err
+}
+
+func usageSnapshotPayload(v snapshot.Value, metadata *domain.UsageSnapshotMetadata) (json.RawMessage, error) {
+	var envelope usageSnapshotEnvelope
+	if err := json.Unmarshal(v.Data, &envelope); err != nil {
+		return nil, err
+	}
+	metadata.SourceMode = envelope.Source.Mode
+	metadata.PendingRecords = envelope.Source.PendingRecords
+	metadata.PendingSaturated = envelope.Source.PendingSaturated
+	metadata.OldestPendingAt = envelope.Source.OldestPendingAt
+	metadata.BusinessTimezone = "UTC"
+	return envelope.Payload, nil
 }
