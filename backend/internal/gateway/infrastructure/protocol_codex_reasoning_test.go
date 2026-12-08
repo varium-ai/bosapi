@@ -8,7 +8,7 @@ import (
 
 func TestCodexChatReasoningEffort(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
-		{`"none"`, "none"}, {`"minimal"`, "minimal"}, {`"low"`, "low"}, {`"medium"`, "medium"}, {`"high"`, "high"}, {`"xhigh"`, "xhigh"}, {`"max"`, "max"}, {`null`, ""},
+		{`"none"`, "low"}, {`"minimal"`, "low"}, {`"low"`, "low"}, {`"medium"`, "medium"}, {`"high"`, "high"}, {`"xhigh"`, "xhigh"}, {`"max"`, "max"}, {`null`, ""},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			raw := `{"model":"x","messages":[{"role":"user","content":"test"}],"reasoning_effort":` + tc.input + `}`
@@ -51,4 +51,54 @@ func TestCodexChatReasoningEffort(t *testing.T) {
 			t.Fatalf("%s accepted unsupported effort: %v", target, err)
 		}
 	}
+}
+
+func TestClampResponsesReasoning(t *testing.T) {
+	for _, tc := range []struct {
+		name, effort, want string
+		changed            bool
+	}{
+		{name: "none clamps", effort: "none", want: "low", changed: true},
+		{name: "minimal clamps", effort: "minimal", want: "low", changed: true},
+		{name: "low unchanged", effort: "low", want: "low"},
+		{name: "high unchanged", effort: "high", want: "high"},
+		{name: "xhigh unchanged", effort: "xhigh", want: "xhigh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := map[string]json.RawMessage{"reasoning": json.RawMessage(`{"effort":"` + tc.effort + `","extra":[1,2]}`)}
+			if changed := ClampResponsesReasoning(request); changed != tc.changed {
+				t.Fatalf("changed: %t", changed)
+			}
+			var reasoning map[string]json.RawMessage
+			if err := json.Unmarshal(request["reasoning"], &reasoning); err != nil {
+				t.Fatal(err)
+			}
+			var effort string
+			if err := json.Unmarshal(reasoning["effort"], &effort); err != nil || effort != tc.want {
+				t.Fatalf("wrong effort: %s", request["reasoning"])
+			}
+			var extra []any
+			if err := json.Unmarshal(reasoning["extra"], &extra); err != nil {
+				t.Fatalf("unknown field not preserved: %s", request["reasoning"])
+			}
+		})
+	}
+	t.Run("absent or malformed", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			request map[string]json.RawMessage
+		}{
+			{name: "absent reasoning", request: map[string]json.RawMessage{"model": json.RawMessage(`"x"`)}},
+			{name: "empty reasoning", request: map[string]json.RawMessage{"reasoning": json.RawMessage(``)}},
+			{name: "non-object reasoning", request: map[string]json.RawMessage{"reasoning": json.RawMessage(`[]`)}},
+			{name: "non-string effort", request: map[string]json.RawMessage{"reasoning": json.RawMessage(`{"effort":12}`)}},
+			{name: "null effort", request: map[string]json.RawMessage{"reasoning": json.RawMessage(`{"effort":null}`)}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				if ClampResponsesReasoning(tc.request) {
+					t.Fatalf("unexpected rewrite: %s", tc.request["reasoning"])
+				}
+			})
+		}
+	})
 }

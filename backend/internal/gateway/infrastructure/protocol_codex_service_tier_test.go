@@ -14,7 +14,11 @@ func TestCodexChatServiceTierConversion(t *testing.T) {
 		{name: "omitted"},
 		{name: "null", value: "null"},
 		{name: "default", value: `"default"`, want: "default"},
-		{name: "fast", value: `"fast"`, want: "fast"},
+		{name: "auto", value: `"auto"`, want: "auto"},
+		{name: "flex dropped", value: `"flex"`},
+		{name: "priority dropped", value: `"priority"`},
+		{name: "scale dropped", value: `"scale"`},
+		{name: "fast dropped", value: `"fast"`},
 		{name: "invalid tier", value: `"unknown"`, invalid: true},
 		{name: "invalid type", value: "42", invalid: true},
 	} {
