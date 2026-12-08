@@ -117,6 +117,27 @@ func TestCodexChatMetadataDoesNotCompleteOrHideUnknownEvents(t *testing.T) {
 	}
 }
 
+func TestCodexChatKeepaliveIsIgnored(t *testing.T) {
+	for _, streaming := range []bool{false, true} {
+		for _, kind := range []string{"keepalive", "response.keepalive"} {
+			t.Run(kind+map[bool]string{false: "/json", true: "/stream"}[streaming], func(t *testing.T) {
+				a := testApp(t)
+				stream := "data: {\"type\":\"" + kind + "\"}\n\n" + codexMetadataStream
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
+				a.convertCodexChat(w, r, strings.NewReader(stream), gatewayinfra.RelayRequest{Stream: streaming}, "model")
+				body := w.Body.String()
+				if w.Code != 200 || strings.Contains(body, "unsupported_upstream_feature") || !strings.Contains(body, `"content":"OK"`) {
+					t.Fatalf("response: %d %s", w.Code, body)
+				}
+				if streaming && !strings.Contains(body, "[DONE]") {
+					t.Fatalf("unfinished stream: %s", body)
+				}
+			})
+		}
+	}
+}
+
 func TestCodexChatConversion(t *testing.T) {
 	for _, streaming := range []bool{false, true} {
 		t.Run(map[bool]string{false: "json", true: "stream"}[streaming], func(t *testing.T) {
