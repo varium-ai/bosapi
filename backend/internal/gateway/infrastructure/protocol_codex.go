@@ -106,7 +106,11 @@ func (q RelayRequest) CodexUpstream() ([]byte, error) {
 			if !relayFunctionName(tool.Name, "openai_responses") {
 				return nil, conversionError("tools.name", "invalid function name")
 			}
-			tools = append(tools, map[string]any{"type": "function", "name": tool.Name, "description": tool.Description, "parameters": tool.Schema})
+			function := map[string]any{"type": "function", "name": tool.Name, "description": tool.Description, "parameters": tool.Schema}
+			if tool.Strict != nil {
+				function["strict"] = *tool.Strict
+			}
+			tools = append(tools, function)
 		}
 		root["tools"] = tools
 	}

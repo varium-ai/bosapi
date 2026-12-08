@@ -27,6 +27,9 @@ func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
 		crossFailure(w, r, "chat", 400, errorcode.UnsupportedConversion, err)
 		return
 	}
+	if strictTools := countStrictTools(q.Tools); strictTools > 0 {
+		logging.Printf(r.Context(), "WARN", "gateway.conversion.strict_tool_advisory", "provider_id=%d source_protocol=chat target_protocol=openai_responses strict_tools=%d strict_enforced=upstream", p.ID, strictTools)
+	}
 	public := q.Model
 	if model := requestModel(r); model != "" && model != public {
 		crossFailure(w, r, "chat", 400, errorcode.UnsupportedConversion, &gatewayinfra.ConversionError{Field: "model", Reason: "body model must match the authorized request model"})
@@ -521,4 +524,15 @@ func (a *app) convertCodexChat(w http.ResponseWriter, r *http.Request, body io.R
 		return
 	}
 	writer.finish(io.EOF)
+}
+
+// countStrictTools counts tools that request strict schema enforcement.
+func countStrictTools(tools []gatewayinfra.RelayTool) int {
+	count := 0
+	for _, tool := range tools {
+		if tool.Strict != nil && *tool.Strict {
+			count++
+		}
+	}
+	return count
 }
