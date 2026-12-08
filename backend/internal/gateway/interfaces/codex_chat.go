@@ -287,6 +287,10 @@ func (a *app) convertCodexChat(w http.ResponseWriter, r *http.Request, body io.R
 		}
 		kind, _ := event["type"].(string)
 		switch kind {
+		case "keepalive", "response.keepalive":
+			// chatgpt.com sends keepalive heartbeats while the model is
+			// reasoning; they carry no content and must not fail the stream.
+			return nil
 		case "response.metadata":
 			// Codex may send auxiliary moderation metadata between text events.
 			// It carries no Chat content or completion/usage semantics. Keep
