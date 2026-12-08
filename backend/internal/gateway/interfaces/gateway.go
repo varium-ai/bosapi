@@ -99,6 +99,7 @@ type usageMetricsState struct {
 	streamDiscard    bool
 	streamProtocol   string
 	streamTerminal   bool
+	streamUsageFinal bool
 	usageError       string
 	realtimeSettled  bool
 	settlement       *realtimeSettlement
@@ -2113,8 +2114,8 @@ func observeSSEUsage(state *usageMetricsState, chunk []byte, final bool, observe
 		}
 		state.streamBuffer = nil
 	}
-	if final && !state.streamTerminal && state.usageError == "" {
-		state.usageError = "missing_terminal_event"
+	if final {
+		finalizeSSEUsage(state)
 	}
 }
 
