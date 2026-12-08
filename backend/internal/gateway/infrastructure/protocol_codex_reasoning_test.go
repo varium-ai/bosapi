@@ -8,7 +8,7 @@ import (
 
 func TestCodexChatReasoningEffort(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
-		{`"none"`, "none"}, {`"minimal"`, "minimal"}, {`"low"`, "low"}, {`"medium"`, "medium"}, {`"high"`, "high"}, {`"xhigh"`, "xhigh"}, {`"max"`, "max"}, {`null`, ""},
+		{`"none"`, "low"}, {`"minimal"`, "low"}, {`"low"`, "low"}, {`"medium"`, "medium"}, {`"high"`, "high"}, {`"xhigh"`, "xhigh"}, {`"max"`, "max"}, {`null`, ""},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
 			raw := `{"model":"x","messages":[{"role":"user","content":"test"}],"reasoning_effort":` + tc.input + `}`

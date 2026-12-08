@@ -78,7 +78,9 @@ func (q RelayRequest) CodexUpstream() ([]byte, error) {
 		flush()
 	}
 	root := map[string]any{"model": q.Model, "input": input, "instructions": instructions, "stream": true, "store": false}
-	if q.ServiceTier != "" {
+	// The Codex backend rejects tiers it cannot serve (flex/priority/scale/fast
+	// return a 400); auto and default both mean the upstream default layer.
+	if q.ServiceTier == "auto" || q.ServiceTier == "default" {
 		root["service_tier"] = q.ServiceTier
 	}
 	if q.PromptCacheKey != "" {
@@ -93,7 +95,13 @@ func (q RelayRequest) CodexUpstream() ([]byte, error) {
 		root["max_output_tokens"] = limit
 	}
 	if q.ReasoningEffort != "" {
-		root["reasoning"] = map[string]any{"effort": q.ReasoningEffort}
+		// The Codex backend rejects 'none' and 'minimal' with a 400; both mean
+		// "as little reasoning as possible", so clamp to its lowest level.
+		effort := q.ReasoningEffort
+		if effort == "none" || effort == "minimal" {
+			effort = "low"
+		}
+		root["reasoning"] = map[string]any{"effort": effort}
 	}
 	if len(q.Tools) > 0 {
 		tools := []any{}
