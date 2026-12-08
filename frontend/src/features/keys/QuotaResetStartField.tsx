@@ -9,12 +9,23 @@ export interface PeriodQuotaResetOverrides {
   monthly?: string | null;
 }
 
+function sameTimestamp(a?: string | null, b?: string | null): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const da = dayjs(a);
+  const db = dayjs(b);
+  return da.isValid() && db.isValid() && da.valueOf() === db.valueOf();
+}
+
 export function QuotaResetStartField({
   hasPeriodOverrides = false,
   periodOverrides,
+  initialStart = null,
 }: {
   hasPeriodOverrides?: boolean;
   periodOverrides?: PeriodQuotaResetOverrides;
+  initialStart?: string | null;
 }) {
   const { t } = useI18n();
   const form = Form.useFormInstance();
@@ -38,8 +49,9 @@ export function QuotaResetStartField({
     );
 
   const effectiveHasOverrides = hasPeriodOverrides || activeOverrides.length > 0;
-  const showingOverridesOnly = effectiveHasOverrides && !useCalendar && !start;
-  const customEnabled = Boolean(start) || showingOverridesOnly;
+  const startChanged = !sameTimestamp(start, initialStart);
+  const showingOverrides = effectiveHasOverrides && !useCalendar && !startChanged;
+  const customEnabled = Boolean(start) || showingOverrides;
 
   return (
     <>
@@ -55,7 +67,7 @@ export function QuotaResetStartField({
           }}
         />
       </Form.Item>
-      {showingOverridesOnly && (
+      {showingOverrides && (
         <Alert
           type="info"
           showIcon
@@ -90,7 +102,7 @@ export function QuotaResetStartField({
           disabled={!customEnabled}
           allowClear={false}
           placeholder={
-            showingOverridesOnly
+            showingOverrides && !start
               ? t(
                   'keys.quota_reset_start_override_placeholder',
                   'Optional: pick a unified cycle start time',

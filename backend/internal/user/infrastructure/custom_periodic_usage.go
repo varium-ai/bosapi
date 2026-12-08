@@ -62,42 +62,58 @@ type customBatchPeriodUsage struct {
 	Amount   float64
 }
 
-type customWindowKey struct {
-	starts [3]int64
-	resets [3]int64
+type customPeriodWindowKey struct {
+	period int
+	start  int64
+	end    int64
 }
 
-func customPeriodicUsageBatchQuery(db *gorm.DB, column string, ids []uint64, now time.Time, starts, resets [3]time.Time) *gorm.DB {
-	branches := make([]*gorm.DB, 0, 3)
-	for i, start := range starts {
-		end := resets[i]
-		if end.After(now) {
-			end = now
-		}
-		if start.After(end) {
-			end = start
-		}
-		fullStart := usagetime.DayStart(start)
-		if fullStart.Before(start) {
+type customPeriodBatchGroup struct {
+	period int
+	start  time.Time
+	end    time.Time
+	ids    []uint64
+}
+
+const maxCustomPeriodBatchBranches = 60
+
+func customPeriodicUsagePeriodBatchQuery(db *gorm.DB, column string, groups []customPeriodBatchGroup) *gorm.DB {
+	branches := make([]*gorm.DB, 0, len(groups))
+	placeholders := make([]string, 0, len(groups))
+	args := make([]any, 0, len(groups))
+	for _, g := range groups {
+		fullStart := usagetime.DayStart(g.start)
+		if fullStart.Before(g.start) {
 			fullStart = fullStart.Add(24 * time.Hour)
 		}
-		fullEnd := usagetime.DayStart(end)
+		fullEnd := usagetime.DayStart(g.end)
 		if fullEnd.Before(fullStart) {
 			fullEnd = fullStart
 		}
 		stored := db.Session(&gorm.Session{}).Table("usage_daily_rollups").
 			Select(column+" AS entity_id, total_tokens, cost_amount").
-			Where(column+" IN ? AND usage_date >= ? AND usage_date < ?", ids, fullStart.Format(time.DateOnly), fullEnd.Format(time.DateOnly))
+			Where(column+" IN ? AND usage_date >= ? AND usage_date < ?", g.ids, fullStart.Format(time.DateOnly), fullEnd.Format(time.DateOnly))
 		raw := func(table string) *gorm.DB {
 			return db.Session(&gorm.Session{}).Table(table).
 				Select(column+" AS entity_id, total_tokens, cost_amount").
-				Where(column+" IN ? AND created_at >= ? AND created_at < ? AND (rollup_applied = 0 OR created_at < ? OR created_at >= ?)", ids, start, end, fullStart, fullEnd)
+				Where(column+" IN ? AND created_at >= ? AND created_at < ? AND (rollup_applied = 0 OR created_at < ? OR created_at >= ?)", g.ids, g.start, g.end, fullStart, fullEnd)
 		}
-		branches = append(branches, db.Session(&gorm.Session{}).Table("(? UNION ALL ? UNION ALL ?) AS cycle_usage", stored, raw("usage_logs"), raw("usage_logs_v2")).
-			Select("entity_id, ? AS period, COALESCE(SUM(total_tokens),0) AS tokens, COALESCE(SUM(cost_amount),0) AS amount", i).
-			Group("entity_id"))
+		branch := db.Session(&gorm.Session{}).Table("(? UNION ALL ? UNION ALL ?) AS cycle_usage", stored, raw("usage_logs"), raw("usage_logs_v2")).
+			Select("entity_id, ? AS period, COALESCE(SUM(total_tokens),0) AS tokens, COALESCE(SUM(cost_amount),0) AS amount", g.period).
+			Group("entity_id")
+		branches = append(branches, branch)
+		placeholders = append(placeholders, "?")
+		args = append(args, branch)
 	}
-	return db.Session(&gorm.Session{}).Table("(? UNION ALL ? UNION ALL ?) AS quota_usage", branches[0], branches[1], branches[2]).Select("*")
+	if len(branches) == 1 {
+		return db.Session(&gorm.Session{}).Table("(?) AS quota_usage", branches[0]).Select("*")
+	}
+	unionSQL := "(" + placeholders[0]
+	for i := 1; i < len(placeholders); i++ {
+		unionSQL += " UNION ALL " + placeholders[i]
+	}
+	unionSQL += ") AS quota_usage"
+	return db.Session(&gorm.Session{}).Table(unionSQL, args...).Select("*")
 }
 
 func readCustomPeriods(ctx context.Context, db *gorm.DB, column string, id uint64, now time.Time, anchor *time.Time) ([3]customPeriodUsage, error) {
@@ -116,82 +132,95 @@ func readCustomPeriodsScoped(ctx context.Context, db *gorm.DB, column string, id
 	return result, err
 }
 
-func readCustomPeriodsBatch(ctx context.Context, db *gorm.DB, column string, ids []uint64, now time.Time, starts, resets [3]time.Time) (map[uint64][3]customPeriodUsage, error) {
-	var rows []customBatchPeriodUsage
-	err := customPeriodicUsageBatchQuery(db.WithContext(ctx), column, ids, now, starts, resets).Scan(&rows).Error
-	if err != nil {
-		return nil, err
-	}
-	result := make(map[uint64][3]customPeriodUsage, len(ids))
-	for _, row := range rows {
-		if row.Period < 0 || row.Period >= 3 {
-			continue
+func readCustomPeriodGroups(ctx context.Context, db *gorm.DB, column string, groups []customPeriodBatchGroup) (map[uint64][3]customPeriodUsage, error) {
+	result := make(map[uint64][3]customPeriodUsage)
+	for offset := 0; offset < len(groups); offset += maxCustomPeriodBatchBranches {
+		chunkEnd := offset + maxCustomPeriodBatchBranches
+		if chunkEnd > len(groups) {
+			chunkEnd = len(groups)
 		}
-		entry := result[row.EntityID]
-		entry[row.Period] = customPeriodUsage{Period: row.Period, Tokens: row.Tokens, Amount: row.Amount}
-		result[row.EntityID] = entry
+		var rows []customBatchPeriodUsage
+		if err := customPeriodicUsagePeriodBatchQuery(db.WithContext(ctx), column, groups[offset:chunkEnd]).Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.Period < 0 || row.Period >= 3 {
+				continue
+			}
+			entry := result[row.EntityID]
+			entry[row.Period] = customPeriodUsage{Period: row.Period, Tokens: row.Tokens, Amount: row.Amount}
+			result[row.EntityID] = entry
+		}
 	}
 	return result, nil
 }
 
 func (r *KeyRepository) populateCustomPeriodicUsage(ctx context.Context, keys []domain.APIKey, now time.Time) error {
-	type windowGroup struct {
-		starts, resets [3]time.Time
-		indices        []int
-	}
-	groups := make([]*windowGroup, 0)
-	byWindow := make(map[customWindowKey]*windowGroup)
+	customIndices := make([]int, 0, len(keys))
 	for i := range keys {
-		k := &keys[i]
-		if !hasCustomPeriodicAnchor(*k) {
-			continue
+		if hasCustomPeriodicAnchor(keys[i]) {
+			customIndices = append(customIndices, i)
 		}
-		overrides := [3]*time.Time{k.DailyQuotaResetAt, k.WeeklyQuotaResetAt, k.MonthlyQuotaResetAt}
-		starts, resets := usagetime.QuotaPeriodsScoped(now, k.QuotaResetStartAt, overrides)
-		wkey := customWindowKey{
-			starts: [3]int64{starts[0].UTC().UnixNano(), starts[1].UTC().UnixNano(), starts[2].UTC().UnixNano()},
-			resets: [3]int64{resets[0].UTC().UnixNano(), resets[1].UTC().UnixNano(), resets[2].UTC().UnixNano()},
-		}
-		group := byWindow[wkey]
-		if group == nil {
-			group = &windowGroup{starts: starts, resets: resets}
-			byWindow[wkey] = group
-			groups = append(groups, group)
-		}
-		group.indices = append(group.indices, i)
 	}
-
-	for _, group := range groups {
-		if len(group.indices) == 1 {
-			k := &keys[group.indices[0]]
-			overrides := [3]*time.Time{k.DailyQuotaResetAt, k.WeeklyQuotaResetAt, k.MonthlyQuotaResetAt}
-			u, err := readCustomPeriodsScoped(ctx, r.database, "api_key_id", k.ID, now, k.QuotaResetStartAt, overrides)
-			if err != nil {
-				return err
-			}
-			k.DailyUsedTokens, k.WeeklyUsedTokens, k.MonthlyUsedTokens = u[0].Tokens, u[1].Tokens, u[2].Tokens
-			k.DailyUsedAmount, k.WeeklyUsedAmount, k.MonthlyUsedAmount = u[0].Amount, u[1].Amount, u[2].Amount
-			continue
-		}
-		ids := make([]uint64, 0, len(group.indices))
-		seen := make(map[uint64]struct{}, len(group.indices))
-		for _, idx := range group.indices {
-			id := keys[idx].ID
-			if _, ok := seen[id]; !ok {
-				seen[id] = struct{}{}
-				ids = append(ids, id)
-			}
-		}
-		byID, err := readCustomPeriodsBatch(ctx, r.database, "api_key_id", ids, now, group.starts, group.resets)
+	if len(customIndices) == 0 {
+		return nil
+	}
+	if len(customIndices) == 1 {
+		k := &keys[customIndices[0]]
+		overrides := [3]*time.Time{k.DailyQuotaResetAt, k.WeeklyQuotaResetAt, k.MonthlyQuotaResetAt}
+		u, err := readCustomPeriodsScoped(ctx, r.database, "api_key_id", k.ID, now, k.QuotaResetStartAt, overrides)
 		if err != nil {
 			return err
 		}
-		for _, idx := range group.indices {
-			k := &keys[idx]
-			u := byID[k.ID]
-			k.DailyUsedTokens, k.WeeklyUsedTokens, k.MonthlyUsedTokens = u[0].Tokens, u[1].Tokens, u[2].Tokens
-			k.DailyUsedAmount, k.WeeklyUsedAmount, k.MonthlyUsedAmount = u[0].Amount, u[1].Amount, u[2].Amount
+		k.DailyUsedTokens, k.WeeklyUsedTokens, k.MonthlyUsedTokens = u[0].Tokens, u[1].Tokens, u[2].Tokens
+		k.DailyUsedAmount, k.WeeklyUsedAmount, k.MonthlyUsedAmount = u[0].Amount, u[1].Amount, u[2].Amount
+		return nil
+	}
+
+	groups := make([]customPeriodBatchGroup, 0, 3)
+	groupIndex := make(map[customPeriodWindowKey]int)
+	seenInGroup := make([]map[uint64]struct{}, 0, 3)
+
+	for _, idx := range customIndices {
+		k := &keys[idx]
+		overrides := [3]*time.Time{k.DailyQuotaResetAt, k.WeeklyQuotaResetAt, k.MonthlyQuotaResetAt}
+		starts, resets := usagetime.QuotaPeriodsScoped(now, k.QuotaResetStartAt, overrides)
+		for period := 0; period < 3; period++ {
+			start, end := starts[period], resets[period]
+			if end.After(now) {
+				end = now
+			}
+			if start.After(end) {
+				end = start
+			}
+			wkey := customPeriodWindowKey{
+				period: period,
+				start:  start.UTC().UnixNano(),
+				end:    end.UTC().UnixNano(),
+			}
+			pos, ok := groupIndex[wkey]
+			if !ok {
+				pos = len(groups)
+				groupIndex[wkey] = pos
+				groups = append(groups, customPeriodBatchGroup{period: period, start: start, end: end})
+				seenInGroup = append(seenInGroup, make(map[uint64]struct{}))
+			}
+			if _, seen := seenInGroup[pos][k.ID]; !seen {
+				seenInGroup[pos][k.ID] = struct{}{}
+				groups[pos].ids = append(groups[pos].ids, k.ID)
+			}
 		}
+	}
+
+	byID, err := readCustomPeriodGroups(ctx, r.database, "api_key_id", groups)
+	if err != nil {
+		return err
+	}
+	for _, idx := range customIndices {
+		k := &keys[idx]
+		u := byID[k.ID]
+		k.DailyUsedTokens, k.WeeklyUsedTokens, k.MonthlyUsedTokens = u[0].Tokens, u[1].Tokens, u[2].Tokens
+		k.DailyUsedAmount, k.WeeklyUsedAmount, k.MonthlyUsedAmount = u[0].Amount, u[1].Amount, u[2].Amount
 	}
 	return nil
 }

@@ -109,6 +109,7 @@ export const KeyEditFields: React.FC<{
             record.weekly_quota_reset_at ||
             record.monthly_quota_reset_at,
           )}
+          initialStart={record.quota_reset_start_at ?? null}
           periodOverrides={{
             daily: record.daily_quota_reset_at,
             weekly: record.weekly_quota_reset_at,

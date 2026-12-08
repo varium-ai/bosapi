@@ -158,3 +158,48 @@ func TestPopulateCustomPeriodicUsageBatchesSharedResetWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPopulateCustomPeriodicUsageBatchesMixedPerPeriodOverridesInOneQuery(t *testing.T) {
+	sqlDB, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	db, err := gorm.Open(mysql.New(mysql.Config{Conn: sqlDB, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	shared := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	dailyA := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	dailyB := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+	// Keys 1 and 2 have different daily overrides but share weekly/monthly windows.
+	// They must still be resolved in a single batched query (4 branches: dailyA, weekly, monthly, dailyB).
+	mock.ExpectQuery("SELECT \\* FROM .*GROUP BY `entity_id`.*AS quota_usage").
+		WillReturnRows(sqlmock.NewRows([]string{"entity_id", "period", "tokens", "amount"}).
+			AddRow(uint64(1), 0, int64(11), 0.11).
+			AddRow(uint64(1), 1, int64(100), 1.0).
+			AddRow(uint64(1), 2, int64(1000), 10.0).
+			AddRow(uint64(2), 0, int64(22), 0.22).
+			AddRow(uint64(2), 1, int64(200), 2.0).
+			AddRow(uint64(2), 2, int64(2000), 20.0))
+
+	keys := []domain.APIKey{
+		{ID: 1, QuotaResetStartAt: &shared, DailyQuotaResetAt: &dailyA},
+		{ID: 2, QuotaResetStartAt: &shared, DailyQuotaResetAt: &dailyB},
+	}
+	if err := NewKeyRepository(db).populatePeriodicUsageAt(context.Background(), keys, now); err != nil {
+		t.Fatalf("populatePeriodicUsageAt failed: %v", err)
+	}
+	if keys[0].DailyUsedTokens != 11 || keys[0].WeeklyUsedTokens != 100 || keys[0].MonthlyUsedTokens != 1000 {
+		t.Fatalf("key 1 usage=%+v", keys[0])
+	}
+	if keys[1].DailyUsedTokens != 22 || keys[1].WeeklyUsedTokens != 200 || keys[1].MonthlyUsedTokens != 2000 {
+		t.Fatalf("key 2 usage=%+v", keys[1])
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
