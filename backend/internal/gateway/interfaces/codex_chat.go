@@ -13,6 +13,7 @@ import (
 
 	gatewayinfra "bosapi/backend/internal/gateway/infrastructure"
 	"bosapi/backend/internal/platform/errorcode"
+	"bosapi/backend/internal/platform/logging"
 )
 
 func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
@@ -33,6 +34,14 @@ func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
 	}
 	if mapped := p.ModelMapping[q.Model]; mapped != "" {
 		q.Model = mapped
+	}
+	if tier := q.ServiceTier; tier != "" && !gatewayinfra.CodexServesServiceTier(tier) {
+		logging.Printf(r.Context(), "WARN", "gateway.conversion.service_tier_dropped", "provider_id=%d source_protocol=chat target_protocol=openai_responses param=service_tier requested_tier=%s action=dropped", p.ID, tier)
+	}
+	if effort := q.ReasoningEffort; effort != "" {
+		if clamped := gatewayinfra.ClampReasoningEffort(effort); clamped != effort {
+			logging.Printf(r.Context(), "WARN", "gateway.conversion.reasoning_effort_clamped", "provider_id=%d source_protocol=chat target_protocol=openai_responses param=reasoning_effort requested_effort=%s mapped_effort=%s", p.ID, effort, clamped)
+		}
 	}
 	payload, err := q.CodexUpstream()
 	if err != nil {
@@ -297,6 +306,10 @@ func (a *app) convertCodexChat(w http.ResponseWriter, r *http.Request, body io.R
 		}
 		kind, _ := event["type"].(string)
 		switch kind {
+		case "keepalive", "response.keepalive":
+			// chatgpt.com sends keepalive heartbeats while the model is
+			// reasoning; they carry no content and must not fail the stream.
+			return nil
 		case "response.metadata":
 			// Codex may send auxiliary moderation metadata between text events.
 			// It carries no Chat content or completion/usage semantics. Keep

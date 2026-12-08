@@ -411,13 +411,18 @@ Chat `max_completion_tokens` is accepted as an alias for `max_tokens` on the
 Anthropic and Gemini relay. When both are present, they must be equal positive
 integers. OpenAI OAuth Chat uses a separate bounded Responses bridge: it accepts
 text, user images, function tools, matching tool history and JSON/SSE, and
-rejects unsupported generation controls. As in sub2api, Chat `stop` is accepted
-and ignored on this OAuth bridge, including non-empty values: it is not sent
+rejects unsupported generation controls including token limits. As in sub2api,
+Chat `stop` is accepted and ignored on this OAuth bridge, including non-empty
+values: it is not sent
 upstream and does not truncate output locally. Other relay protocols retain
 their existing stop-sequence handling.
-Chat `reasoning_effort` maps to Responses `reasoning.effort` unchanged;
-the upstream validates which effort values its selected model supports. A null
-value is treated as absent. Responses-specific opaque reasoning and other unrepresentable output still
+Chat `reasoning_effort` maps to Responses `reasoning.effort`; the OAuth
+backend rejects `none` and `minimal` with a 400, so both clamp to `low`, and
+the upstream validates which other effort values its selected model supports.
+A null value is treated as absent. Chat `service_tier` passes through for
+`auto` and `default`; tiers the OAuth backend cannot serve (`flex`, `priority`,
+`scale`, `fast`) are dropped, emitting `gateway.conversion.service_tier_dropped`.
+Responses-specific opaque reasoning and other unrepresentable output still
 require the native Responses endpoint.
 
 Gemini `generationConfig.thinkingConfig` is converted on the Chat/Messages relay:

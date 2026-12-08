@@ -117,6 +117,27 @@ func TestCodexChatMetadataDoesNotCompleteOrHideUnknownEvents(t *testing.T) {
 	}
 }
 
+func TestCodexChatKeepaliveIsIgnored(t *testing.T) {
+	for _, streaming := range []bool{false, true} {
+		for _, kind := range []string{"keepalive", "response.keepalive"} {
+			t.Run(kind+map[bool]string{false: "/json", true: "/stream"}[streaming], func(t *testing.T) {
+				a := testApp(t)
+				stream := "data: {\"type\":\"" + kind + "\"}\n\n" + codexMetadataStream
+				w := httptest.NewRecorder()
+				r := httptest.NewRequest("POST", "/v1/chat/completions", nil)
+				a.convertCodexChat(w, r, strings.NewReader(stream), gatewayinfra.RelayRequest{Stream: streaming}, "model")
+				body := w.Body.String()
+				if w.Code != 200 || strings.Contains(body, "unsupported_upstream_feature") || !strings.Contains(body, `"content":"OK"`) {
+					t.Fatalf("response: %d %s", w.Code, body)
+				}
+				if streaming && !strings.Contains(body, "[DONE]") {
+					t.Fatalf("unfinished stream: %s", body)
+				}
+			})
+		}
+	}
+}
+
 func TestCodexChatConversion(t *testing.T) {
 	for _, streaming := range []bool{false, true} {
 		t.Run(map[bool]string{false: "json", true: "stream"}[streaming], func(t *testing.T) {
@@ -276,8 +297,11 @@ func TestCodexChatGatewayReasoningEffortWithSummaryHint(t *testing.T) {
 				if !strings.Contains(string(raw), `"reasoning":{"effort":"max"}`) || strings.Contains(string(raw), `"reasoning_effort"`) || strings.Contains(string(raw), `"reasoning_summary"`) {
 					t.Fatalf("bad upstream body: %s", raw)
 				}
-				if !strings.Contains(string(raw), `"service_tier":"priority"`) {
-					t.Fatalf("upstream service tier missing: %s", raw)
+				var upstreamRoot map[string]json.RawMessage
+				if json.Unmarshal(raw, &upstreamRoot) == nil {
+					if _, exists := upstreamRoot["service_tier"]; exists {
+						t.Fatalf("unsupported upstream service tier leaked: %s", raw)
+					}
 				}
 				stream := `data: {"type":"response.completed","response":{"id":"id","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":2,"output_tokens":1}}}` + "\n\n"
 				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
@@ -296,6 +320,40 @@ func TestCodexChatGatewayReasoningEffortWithSummaryHint(t *testing.T) {
 			}
 			if streaming && !strings.Contains(w.Body.String(), "[DONE]") {
 				t.Fatalf("stream: %s", w.Body.String())
+			}
+		})
+	}
+}
+
+func TestCodexChatGatewayReasoningEffortClampedLow(t *testing.T) {
+	for _, effort := range []string{"none", "minimal"} {
+		t.Run(effort, func(t *testing.T) {
+			a, key := geminiTestApp(t)
+			a.data.Providers[0] = provider{ID: 1, Type: "oauth", Platform: "openai", APIFormat: "openai_responses", Status: "active", AccessToken: "token", AccountID: "account", ExpiresAt: time.Now().Add(time.Hour), Models: []string{"actual"}, ModelMapping: map[string]string{"alias": "actual"}}
+			a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				raw, _ := io.ReadAll(r.Body)
+				var root map[string]json.RawMessage
+				if json.Unmarshal(raw, &root) != nil {
+					t.Fatalf("bad upstream body: %s", raw)
+				}
+				var reasoning map[string]json.RawMessage
+				if json.Unmarshal(root["reasoning"], &reasoning) != nil {
+					t.Fatalf("missing upstream reasoning: %s", raw)
+				}
+				var effort string
+				if json.Unmarshal(reasoning["effort"], &effort) != nil || effort != "low" {
+					t.Fatalf("expected clamped low effort: %s", raw)
+				}
+				stream := `data: {"type":"response.completed","response":{"id":"id","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}],"usage":{"input_tokens":2,"output_tokens":1}}}` + "\n\n"
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
+			})}
+			request := `{"model":"alias","reasoning_effort":"` + effort + `","messages":[{"role":"user","content":"test"}]}`
+			r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(request))
+			r.Header.Set("Authorization", "Bearer "+key)
+			w := httptest.NewRecorder()
+			a.routes().ServeHTTP(w, r)
+			if w.Code != 200 || !strings.Contains(w.Body.String(), "ok") {
+				t.Fatalf("response: %d %s", w.Code, w.Body.String())
 			}
 		})
 	}
