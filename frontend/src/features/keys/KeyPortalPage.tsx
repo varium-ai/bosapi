@@ -26,6 +26,15 @@ import './keyPortal.css';
 
 const { Text, Title } = Typography;
 const pageSize = 20;
+type PortalUsageTokens = {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_read_observed?: boolean;
+  cache_write_tokens?: number;
+};
+const cacheTokens = (record: PortalUsageTokens) =>
+  (record.cache_read_tokens || 0) + (record.cache_write_tokens || 0);
 type PortalUsageSnapshot = { items: UsagePoint[]; snapshot?: UsageSnapshot };
 const UsageDashboard: React.FC = () => {
   const [period, setPeriod] = useState<UsagePeriod>('total');
@@ -87,7 +96,7 @@ const KeyPortalIPDetails: React.FC<{ ip: string }> = ({ ip }) => {
 
 export const KeyPortalPage: React.FC = () => {
   const location = useLocation();
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, formatNumber } = useI18n();
   const [usagePage, setUsagePage] = useState(1);
   const errorPagination = useCursorPagination();
   const errorCursor = errorPagination.cursor;
@@ -166,6 +175,26 @@ export const KeyPortalPage: React.FC = () => {
       dataIndex: 'output_tokens',
       width: 110,
       align: 'right' as const,
+    },
+    {
+      title: t('keys.detail_cache_tokens', 'Cache'),
+      key: 'cache_tokens',
+      width: 120,
+      align: 'right' as const,
+      render: (_: unknown, record: PortalUsageTokens) => formatNumber(cacheTokens(record)),
+    },
+    {
+      title: t('usage.col_cache_hit_rate', 'Cache Hit Rate'),
+      key: 'cache_rate',
+      width: 120,
+      align: 'right' as const,
+      render: (_: unknown, record: PortalUsageTokens) => {
+        if (!record.cache_read_observed && !((record.cache_read_tokens || 0) > 0)) return '—';
+        const inputTokens = record.input_tokens || 0;
+        return inputTokens
+          ? `${(((record.cache_read_tokens || 0) / inputTokens) * 100).toFixed(1)}%`
+          : '0%';
+      },
     },
     {
       title: t('keys.detail_cost', 'Cost'),

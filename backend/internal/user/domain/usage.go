@@ -10,6 +10,10 @@ var ErrInvalidUsageFilter = errors.New("invalid usage filter")
 
 // UsageRecord contains safe, body-free metadata for one completed gateway request.
 type UsageRecord struct {
+	UsageStatus          string    `json:"usage_status"`
+	CacheReadObserved    bool      `json:"cache_read_observed"`
+	CacheWriteObserved   bool      `json:"cache_write_observed"`
+	UsageError           string    `json:"usage_error,omitempty"`
 	ID                   uint64    `json:"id"`
 	RequestID            string    `json:"request_id"`
 	APIKeyID             uint64    `json:"api_key_id"`

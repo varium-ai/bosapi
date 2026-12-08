@@ -317,6 +317,10 @@ func parseRelayRequest(raw []byte, source, target string, responsesHistory bool)
 	}
 	if source == "chat" {
 		if target == "openai_responses" {
+			// Match sub2api's Chat -> Responses compatibility: accept stop
+			// without forwarding it or truncating the upstream output locally.
+			delete(root, "stop")
+
 			// Some Chat clients send this extension when bridging from Responses.
 			// Ignore the hint without changing the upstream summary default.
 			delete(root, "reasoning_summary")

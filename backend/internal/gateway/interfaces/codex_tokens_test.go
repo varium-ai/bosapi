@@ -73,7 +73,7 @@ func TestCodexChatRejectsOtherIncompleteReasons(t *testing.T) {
 			w := httptest.NewRecorder()
 			q := gatewayinfra.RelayRequest{Stream: streaming}
 			a.convertCodexChat(w, r, strings.NewReader(stream), q, "x")
-			if !strings.Contains(w.Body.String(), "unsupported_upstream_feature") || strings.Contains(w.Body.String(), "[DONE]") {
+			if !strings.Contains(w.Body.String(), "upstream_error") || strings.Contains(w.Body.String(), "[DONE]") {
 				t.Fatalf("accepted incomplete %s: %s", detail, w.Body.String())
 			}
 		}

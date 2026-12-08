@@ -304,8 +304,13 @@ func (a *app) crossProtocolStream(w http.ResponseWriter, r *http.Request, body i
 	// Billing is based solely on upstream metrics, never synthesized protocol
 	// start events or an optional client-facing usage chunk.
 	defer func() {
+		// Run on every exit, including EOF, parser errors, and upstream errors.
+		// Client-facing frames can omit usage or synthesize initial counters;
+		// both counters and completeness must come from the upstream stream.
+		finalizeSSEUsage(upstreamUsage)
 		if state := usageState(r); state != nil {
 			state.metrics = upstreamUsage.metrics
+			state.usageError = upstreamUsage.usageError
 		}
 	}()
 	renderer := &crossStreamRenderer{source: source, model: model, q: q, reply: gatewayinfra.RelayReply{ID: id}, writer: writer}
@@ -361,6 +366,7 @@ func (a *app) crossProtocolStream(w http.ResponseWriter, r *http.Request, body i
 	}
 	handle := func(payload []byte, event string) error {
 		if (target == "openai_chat" || target == "") && string(payload) == "[DONE]" {
+			upstreamUsage.streamTerminal = true
 			if !chat.finished {
 				return responseFieldError("stream", "missing Chat finish reason")
 			}
@@ -384,6 +390,7 @@ func (a *app) crossProtocolStream(w http.ResponseWriter, r *http.Request, body i
 		if terminal {
 			return responseFieldError("stream", "events after terminal message")
 		}
+		observeSSECompletion(upstreamUsage, root, event)
 		if root["error"] != nil {
 			return newUpstreamStreamFailure(root)
 		}

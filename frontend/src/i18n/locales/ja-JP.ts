@@ -856,12 +856,19 @@ export const jaJP: typeof enUS = {
     filter_user: '組織名または正確な組織 ID で検索',
     unknown_user: '不明な組織',
     unnamed_key: '名前のないキー',
-    snapshot_ready: '統計には最大30分の遅延があります。',
+    snapshot_ready: '利用可能な最新の統計スナップショットを表示しています。',
     snapshot_refreshing: '統計を更新中です。前回の結果を表示しています。',
     snapshot_refresh_failed: '更新に失敗しました。有効な前回の結果を表示しています。',
     snapshot_generating: '統計を準備中です。自動的に更新されます。',
     snapshot_expired: '統計が期限切れ、遅延、または利用不可です。更新を待っています。',
     snapshot_as_of: '統計の生成日時',
+    snapshot_rollup_note:
+      '日次集計には未処理のリクエストが含まれません。更新はバックグラウンドで行われます。',
+    snapshot_pending: '生成時の未処理件数',
+    snapshot_oldest_pending: '最も古い未処理リクエスト',
+    snapshot_timezone: '集計日のタイムゾーン',
+    snapshot_cache_coverage:
+      '過去の記録やキャッシュ詳細のない応答では、キャッシュの取得状況は不明です。未取得のカウンターはリクエスト詳細で — と表示されます。',
     multiple_organizations: '複数の組織',
     users_note:
       '組織と営業日（UTC）で集計します。費用はリクエスト時の組織とキーに帰属します。概要は全ページの該当データを含みます。',
@@ -1377,6 +1384,7 @@ export const jaJP: typeof enUS = {
     detail_last_seen: '最終アクセス',
     detail_input_tokens: '入力',
     detail_output_tokens: '出力',
+    detail_cache_tokens: 'キャッシュ',
     detail_cost: '費用',
     detail_error: 'エラー',
     detail_previous: '前のページ',

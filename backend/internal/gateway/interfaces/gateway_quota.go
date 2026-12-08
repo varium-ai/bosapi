@@ -3,8 +3,10 @@ package interfaces
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -78,7 +80,8 @@ func (a *app) retainOrganizationReceipt(event usageEvent) {
 
 func gatewayUsageEvent(value userinfra.GatewayUsageRecord) usageEvent {
 	return usageEvent{
-		Context: context.Background(), RequestID: value.RequestID, UsageID: value.UsageID,
+		Observation: value.UsageObservation,
+		Context:     context.Background(), RequestID: value.RequestID, UsageID: value.UsageID,
 		Key:   apiKey{ID: int(value.APIKeyID), OrgID: int(value.OrganizationID)},
 		Model: value.Model, Status: int(value.StatusCode), ErrorCode: errorcode.Code(value.ErrorCode),
 		Endpoint: value.Endpoint, IsStream: value.IsStream, ClientIP: append([]byte(nil), value.ClientIP...),
@@ -88,7 +91,7 @@ func gatewayUsageEvent(value userinfra.GatewayUsageRecord) usageEvent {
 		Metrics: usageMetrics{
 			InputTokens: int64(value.InputTokens), CacheReadTokens: int64(value.CacheReadTokens), CacheWriteTokens: int64(value.CacheWriteTokens),
 			CacheReadCost: value.CacheReadCostAmount, CacheWriteCost: value.CacheWriteCostAmount,
-			OutputTokens: int64(value.OutputTokens), TotalTokens: int64(value.TotalTokens), Cost: value.CostAmount, CostKnown: true, Known: true,
+			OutputTokens: int64(value.OutputTokens), TotalTokens: int64(value.TotalTokens), Cost: value.CostAmount, CostKnown: true, Known: true, CacheReadObserved: value.CacheReadObserved, CacheWriteObserved: value.CacheWriteObserved,
 		},
 	}
 }
@@ -556,21 +559,27 @@ func writeGatewayLimitError(w http.ResponseWriter, code errorcode.Code, reason s
 }
 
 func (a *app) settleGatewayQuota(event usageEvent) error {
+	_, err := a.settleGatewayQuotaOnce(event)
+	return err
+}
+
+// Return the ledger insertion result so replayed receipts do not enter local statistics.
+func (a *app) settleGatewayQuotaOnce(event usageEvent) (bool, error) {
 	if !event.Persistent {
-		return a.settleLocalQuota(event)
+		return a.settleLocalQuotaOnce(event)
 	}
 	if a.keyRepository == nil {
-		return errors.New("gateway key repository unavailable")
+		return false, errors.New("gateway key repository unavailable")
 	}
 	// Client disconnects must not cancel billing, but a database outage must not
 	// hold admission indefinitely. Retries reuse the idempotent usage identity.
 	ctx, cancel := context.WithTimeout(event.Context, 10*time.Second)
 	defer cancel()
 	record := gatewayUsageRecord(event)
+	var inserted bool
 	persist := func(op context.Context) (bool, error) {
 		var err error
 		for attempt := 0; attempt < 3; attempt++ {
-			var inserted bool
 			inserted, err = a.keyRepository.RecordGatewayUsageAndQuota(op, record)
 			if err == nil {
 				if recorder, ok := a.background.RateLimiter.(interface {
@@ -590,10 +599,10 @@ func (a *app) settleGatewayQuota(event usageEvent) error {
 		return false, err
 	}
 	if a.organizationQuota != nil && event.Key.OrgID > 0 {
-		return a.organizationQuota.Settle(ctx, uint64(event.Key.OrgID), max(0, event.Metrics.TotalTokens), max(0, event.Metrics.Cost), record.CreatedAt, persist)
+		err := a.organizationQuota.Settle(ctx, uint64(event.Key.OrgID), max(0, event.Metrics.TotalTokens), max(0, event.Metrics.Cost), record.CreatedAt, persist)
+		return inserted, err
 	}
-	_, err := persist(ctx)
-	return err
+	return persist(ctx)
 }
 
 func gatewayUsageRecord(event usageEvent) userinfra.GatewayUsageRecord {
@@ -602,7 +611,8 @@ func gatewayUsageRecord(event usageEvent) userinfra.GatewayUsageRecord {
 		at = time.Now().UTC()
 	}
 	return userinfra.GatewayUsageRecord{
-		RequestID: event.RequestID, UsageID: event.UsageID, OrganizationID: uint64(event.Key.OrgID), APIKeyID: uint64(event.Key.ID),
+		UsageObservation: event.Observation,
+		RequestID:        event.RequestID, UsageID: event.UsageID, OrganizationID: uint64(event.Key.OrgID), APIKeyID: uint64(event.Key.ID),
 		Model: event.Model, Endpoint: event.Endpoint, StatusCode: uint16(max(0, min(event.Status, 65535))),
 		ErrorCode:            string(event.ErrorCode),
 		InputTokens:          uint64(max(0, event.Metrics.InputTokens)),
@@ -620,23 +630,59 @@ func gatewayUsageRecord(event usageEvent) userinfra.GatewayUsageRecord {
 }
 
 func (a *app) settleLocalQuota(event usageEvent) error {
-	found := false
+	_, err := a.settleLocalQuotaOnce(event)
+	return err
+}
+
+func (a *app) settleLocalQuotaOnce(event usageEvent) (bool, error) {
+	found, inserted := false, false
+	var receiptErr error
 	if err := a.updateLocalData(func(next *data) bool {
+		realtime := event.Metrics.Realtime && strings.HasPrefix(event.UsageID, "response_")
+		identity := event.RequestID + ":" + event.UsageID
+		now := time.Now()
+		if realtime {
+			if until, ok := next.RealtimeUsageReceipts[identity]; ok && now.Before(until) {
+				found = true
+				return false
+			}
+		}
 		for index, key := range next.Keys {
 			if key.Hash != event.KeyHash {
 				continue
 			}
+			found = true
+			if realtime {
+				receipts := maps.Clone(next.RealtimeUsageReceipts)
+				if receipts == nil {
+					receipts = make(map[string]time.Time)
+				}
+				for id, until := range receipts {
+					if !now.Before(until) {
+						delete(receipts, id)
+					}
+				}
+				if len(receipts) >= 100000 {
+					receiptErr = errors.New("local realtime receipt capacity exceeded")
+					return false
+				}
+				receipts[identity] = now.Add(8 * 24 * time.Hour)
+				next.RealtimeUsageReceipts = receipts
+			}
 			next.Keys[index].QuotaUsedTokens += max(0, event.Metrics.TotalTokens)
 			next.Keys[index].QuotaUsedAmount += max(0, event.Metrics.Cost)
-			found = true
+			inserted = true
 			return true
 		}
 		return false
 	}); err != nil {
-		return err
+		return false, err
+	}
+	if receiptErr != nil {
+		return false, receiptErr
 	}
 	if found {
-		return nil
+		return inserted, nil
 	}
-	return errors.New("gateway key unavailable for quota settlement")
+	return false, errors.New("gateway key unavailable for quota settlement")
 }

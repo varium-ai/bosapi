@@ -361,7 +361,8 @@ export const UsagePage: React.FC<{ recordsOnly?: boolean }> = ({ recordsOnly = f
       key: 'cache_read_tokens',
       width: 130,
       align: 'right' as const,
-      render: (val: number) => formatNumber(val || 0),
+      render: (val: number, record: any) =>
+        record.cache_read_observed || val > 0 ? formatNumber(val || 0) : '—',
     },
     {
       title: t('usage.col_cache_write_tokens', 'Cache Write Tokens'),
@@ -369,7 +370,8 @@ export const UsagePage: React.FC<{ recordsOnly?: boolean }> = ({ recordsOnly = f
       key: 'cache_write_tokens',
       width: 135,
       align: 'right' as const,
-      render: (val: number) => formatNumber(val || 0),
+      render: (val: number, record: any) =>
+        record.cache_write_observed || val > 0 ? formatNumber(val || 0) : '—',
     },
     {
       title: t('usage.col_cache_hit_rate', 'Cache Hit Rate'),
@@ -378,6 +380,7 @@ export const UsagePage: React.FC<{ recordsOnly?: boolean }> = ({ recordsOnly = f
       width: 115,
       align: 'right' as const,
       render: (_: any, record: any) => {
+        if (!record.cache_read_observed && !(record.cache_read_tokens > 0)) return '—';
         const inputTokens = record.input_tokens || 0;
         if (!inputTokens) return '0%';
         return `${(((record.cache_read_tokens || 0) / inputTokens) * 100).toFixed(1)}%`;

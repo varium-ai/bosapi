@@ -881,7 +881,7 @@ export const deDE: typeof enUS = {
     filter_user: 'Organisationsname oder genaue ID suchen',
     unknown_user: 'Unbekannte Organisation',
     unnamed_key: 'Unbenannter Schlüssel',
-    snapshot_ready: 'Statistiken können bis zu 30 Minuten verzögert sein.',
+    snapshot_ready: 'Der letzte verfügbare Statistikstand wird angezeigt.',
     snapshot_refreshing: 'Statistiken werden aktualisiert. Der letzte Stand wird angezeigt.',
     snapshot_refresh_failed:
       'Aktualisierung fehlgeschlagen. Der letzte gültige Stand wird angezeigt.',
@@ -889,6 +889,13 @@ export const deDE: typeof enUS = {
     snapshot_expired:
       'Statistiken sind abgelaufen, verzögert oder nicht verfügbar. Aktualisierung läuft.',
     snapshot_as_of: 'Statistik erstellt',
+    snapshot_rollup_note:
+      'Tagessummen enthalten keine ausstehenden Anfragen; die Aktualisierung erfolgt im Hintergrund.',
+    snapshot_pending: 'Ausstehend bei Erstellung',
+    snapshot_oldest_pending: 'Älteste ausstehende Anfrage',
+    snapshot_timezone: 'Zeitzone des Geschäftstags',
+    snapshot_cache_coverage:
+      'Bei historischen Einträgen und Antworten ohne Cache-Details ist die Cache-Abdeckung unbekannt. Nicht beobachtete Zähler werden in den Anfragedetails als — angezeigt.',
     multiple_organizations: 'Mehrere Organisationen',
     users_note:
       'Aggregiert nach Organisation und Geschäftstag (UTC). Kosten behalten die bei der Anfrage erfasste Organisation und den Schlüssel. Zusammenfassungen umfassen alle passenden Seiten.',
@@ -1421,6 +1428,7 @@ export const deDE: typeof enUS = {
     detail_last_seen: 'Zuletzt gesehen',
     detail_input_tokens: 'Eingabe',
     detail_output_tokens: 'Ausgabe',
+    detail_cache_tokens: 'Cache',
     detail_cost: 'Kosten',
     detail_error: 'Fehler',
     detail_previous: 'Vorherige Seite',

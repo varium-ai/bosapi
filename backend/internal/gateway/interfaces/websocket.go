@@ -133,6 +133,13 @@ func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target str
 	defer cancel()
 	done := make(chan struct{}, 2)
 	state := usageState(r)
+	if state != nil {
+		state.realtimeSettled = true
+	}
+	p, _ := r.Context().Value(gatewayProviderRequestKey{}).(provider)
+	tracker := newRealtimeUsageTracker()
+	tracker.sessionModel = requestModel(r)
+	defer tracker.close(r)
 	requestTools := gatewayinfra.NewToolCallStream(toolCallCaller(r, domain.ToolDirectionRequest), requestToolCalls(r), requestBodyLimit(r))
 	sessionAuthorization, _ := r.Context().Value(gatewayToolAuthorizationRequestKey{}).(gatewayinfra.ToolAuthorization)
 	activeAuthorization := sessionAuthorization
@@ -155,6 +162,7 @@ func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target str
 				// Without a response ID, a rejected request cannot safely be
 				// paired with a later response. Discard queued grants.
 				pendingAuthorization = nil
+				tracker.pending = nil
 			}
 			if !responseActive && strings.HasPrefix(eventType, "response.") {
 				activeAuthorization = sessionAuthorization
@@ -166,7 +174,10 @@ func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target str
 				// the policy of an in-flight turn.
 				responseActive = true
 			}
-			observeWebSocketUsage(state, payload)
+			if state != nil && !a.settleRealtimeFrame(r, p, tracker, payload) {
+				cancel()
+				return nil
+			}
 			observeFirstTokenFrame(r.Context(), payload)
 			a.inspectModelContent(r, "model_output", payload)
 			output := responseTools.Frame(payload)
@@ -209,6 +220,13 @@ func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target str
 					}
 				}
 				if eventType == "response.create" {
+					if state != nil {
+						if code := a.realtimeQuotaCode(r); code != "" {
+							rejection, _ := json.Marshal(map[string]any{"type": "error", "error": map[string]any{"code": string(code), "message": gatewayErrorMessage(code)}})
+							_ = downstream.Write(ctx, websocket.MessageText, rejection)
+							return nil
+						}
+					}
 					if len(pendingAuthorization) >= 128 {
 						if a.toolSecurityBlocks(r) {
 							cancel()
@@ -224,7 +242,10 @@ func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target str
 					}
 					pendingAuthorization = append(pendingAuthorization, authorization)
 				}
-				observeWebSocketModel(state, payload)
+				if state != nil && !tracker.rememberRequest(payload) {
+					cancel()
+					return nil
+				}
 			}
 			return [][]byte{payload}
 		})
@@ -233,7 +254,6 @@ func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target str
 	<-done
 	cancel()
 	<-done
-	finalizeRealtimeUsage(state)
 }
 
 func copyFrames(ctx context.Context, source, destination *websocket.Conn, observe func(websocket.MessageType, []byte) bool) {

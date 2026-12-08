@@ -74,6 +74,9 @@ func (a *app) forwardInspectedBody(w http.ResponseWriter, r *http.Request, body 
 		payload, err := io.ReadAll(io.LimitReader(body, limit+1))
 		if int64(len(payload)) > limit && !a.toolSecurityBlocks(r) && err == nil {
 			// Stop inspection at the configured bound, preserving a large response.
+			if state := usageState(r); state != nil {
+				state.usageError = "json_body_too_large"
+			}
 			a.observeToolCalls(r, nil, &domain.ToolCallParseError{Direction: domain.ToolDirectionResponse}, domain.ToolDirectionResponse)
 			w.Header().Set("Content-Type", contentType)
 			w.Header().Del("Content-Length")
@@ -143,6 +146,11 @@ func (writer *toolBodyWriter) write(chunk []byte) bool {
 	chunks := [][]byte{chunk}
 	if writer.isSSE {
 		observeSSEUsage(usageState(writer.request), chunk, false, writer.observeStreamError)
+		if state := usageState(writer.request); state != nil && state.usageError == "sse_frame_too_large" {
+			recordGatewayFailure(writer.request, "response_read", errorcode.UpstreamError, "response.usage", "SSE frame exceeds accounting limit")
+			_ = writeToolChunks(writer.writer, [][]byte{[]byte("event: error\ndata: {\"type\":\"error\",\"error\":{\"code\":\"upstream_error\",\"message\":\"Upstream SSE frame exceeds accounting limit.\"}}\n\n")})
+			return false
+		}
 		if writer.inspectTools {
 			chunks = writer.filter.SSE(chunk, false)
 		}
@@ -159,6 +167,9 @@ func (writer *toolBodyWriter) write(chunk []byte) bool {
 
 func (writer *toolBodyWriter) finish(err error) {
 	if err != io.EOF {
+		if state := usageState(writer.request); state != nil {
+			state.usageError = "stream_interrupted"
+		}
 		recordResponseReadFailure(writer.request, "response.body", err)
 	}
 	if writer.isSSE {

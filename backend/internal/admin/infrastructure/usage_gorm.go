@@ -12,6 +12,10 @@ import (
 )
 
 type adminUsageRecord struct {
+	UsageStatus          string
+	CacheReadObserved    bool
+	CacheWriteObserved   bool
+	UsageError           string
 	ID                   uint64
 	RequestID            string
 	OrganizationID       uint64
@@ -72,7 +76,7 @@ func (repository *AdminUsageRepository) ListAdminUsage(ctx context.Context, filt
 		size++
 	}
 	if err := query.
-		Select("usage_logs.id, usage_logs.request_id, usage_logs.organization_id, COALESCE(org.name, '') AS organization_name, usage_logs.api_key_id, COALESCE(api_key.name, '') AS api_key_name, usage_logs.model, usage_logs.endpoint, usage_logs.status_code, usage_logs.input_tokens, usage_logs.cache_read_tokens, usage_logs.cache_write_tokens, usage_logs.cache_read_cost_amount, usage_logs.cache_write_cost_amount, usage_logs.output_tokens, usage_logs.total_tokens, usage_logs.cost_amount, usage_logs.duration_ms, usage_logs.first_token_ms, usage_logs.created_at, usage_logs.client_ip").
+		Select("usage_logs.id, usage_logs.request_id, usage_logs.organization_id, COALESCE(org.name, '') AS organization_name, usage_logs.api_key_id, COALESCE(api_key.name, '') AS api_key_name, usage_logs.model, usage_logs.endpoint, usage_logs.status_code, usage_logs.usage_status, usage_logs.cache_read_observed, usage_logs.cache_write_observed, usage_logs.usage_error, usage_logs.input_tokens, usage_logs.cache_read_tokens, usage_logs.cache_write_tokens, usage_logs.cache_read_cost_amount, usage_logs.cache_write_cost_amount, usage_logs.output_tokens, usage_logs.total_tokens, usage_logs.cost_amount, usage_logs.duration_ms, usage_logs.first_token_ms, usage_logs.created_at, usage_logs.client_ip").
 		Joins("LEFT JOIN organizations AS org ON org.id = usage_logs.organization_id").
 		Joins("LEFT JOIN api_keys AS api_key ON api_key.id = usage_logs.api_key_id").
 		Order("usage_logs.created_at DESC, usage_logs.id DESC").Offset(offset).Limit(size).Find(&records).Error; err != nil {
@@ -81,7 +85,7 @@ func (repository *AdminUsageRepository) ListAdminUsage(ctx context.Context, filt
 	items := make([]domain.AdminUsageRecord, 0, len(records))
 	for _, record := range records {
 		clientIP := formatClientIP(net.IP(record.ClientIP).String(), repository.geoip)
-		items = append(items, domain.AdminUsageRecord{ID: record.ID, RequestID: record.RequestID, OrganizationID: record.OrganizationID, OrganizationName: record.OrganizationName, APIKeyID: record.APIKeyID, APIKeyName: record.APIKeyName, Model: record.Model, Endpoint: record.Endpoint, StatusCode: record.StatusCode, InputTokens: record.InputTokens, CacheReadTokens: record.CacheReadTokens, CacheWriteTokens: record.CacheWriteTokens, CacheReadCostAmount: record.CacheReadCostAmount, CacheWriteCostAmount: record.CacheWriteCostAmount, OutputTokens: record.OutputTokens, TotalTokens: record.TotalTokens, CostAmount: record.CostAmount, FirstTokenMillis: record.FirstTokenMillis, CreatedAt: record.CreatedAt, ClientIP: clientIP})
+		items = append(items, domain.AdminUsageRecord{UsageStatus: record.UsageStatus, CacheReadObserved: record.CacheReadObserved, CacheWriteObserved: record.CacheWriteObserved, UsageError: record.UsageError, ID: record.ID, RequestID: record.RequestID, OrganizationID: record.OrganizationID, OrganizationName: record.OrganizationName, APIKeyID: record.APIKeyID, APIKeyName: record.APIKeyName, Model: record.Model, Endpoint: record.Endpoint, StatusCode: record.StatusCode, InputTokens: record.InputTokens, CacheReadTokens: record.CacheReadTokens, CacheWriteTokens: record.CacheWriteTokens, CacheReadCostAmount: record.CacheReadCostAmount, CacheWriteCostAmount: record.CacheWriteCostAmount, OutputTokens: record.OutputTokens, TotalTokens: record.TotalTokens, CostAmount: record.CostAmount, FirstTokenMillis: record.FirstTokenMillis, CreatedAt: record.CreatedAt, ClientIP: clientIP})
 	}
 	return items, total, nil
 }

@@ -65,9 +65,13 @@ func (output *responsesChatOutput) completed(reply gatewayinfra.RelayReply) stri
 	}
 	if reply.HasUsage {
 		input := reply.Input + reply.CacheRead + reply.CacheWrite
+		details := map[string]any{"cached_tokens": reply.CacheRead}
+		if reply.CacheWrite > 0 {
+			details["cache_write_tokens"] = reply.CacheWrite
+		}
 		output.root["usage"] = map[string]any{
 			"input_tokens": input, "output_tokens": reply.Output, "total_tokens": input + reply.Output,
-			"input_tokens_details":  map[string]any{"cached_tokens": reply.CacheRead},
+			"input_tokens_details":  details,
 			"output_tokens_details": map[string]any{"reasoning_tokens": reply.Thoughts},
 		}
 	}

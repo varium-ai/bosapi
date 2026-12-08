@@ -122,6 +122,7 @@ func (a *app) compact(w http.ResponseWriter, r *http.Request, p provider) {
 		fail(w, 502, errorcode.UpstreamError)
 		return
 	}
+	observeUsageValue(usageState(r), response, "response.completed")
 	responseBytes, _ := json.Marshal(response)
 	items, _ := response["output"].([]any)
 	for _, item := range items {

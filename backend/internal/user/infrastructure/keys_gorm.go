@@ -77,6 +77,7 @@ type KeyRepository struct {
 // It intentionally stores only the usage metadata required to replay the
 // idempotent settlement; request and provider credentials are never persisted.
 type gatewayQuotaRetryRecord struct {
+	UsageObservation     `gorm:"embedded"`
 	ID                   uint64    `gorm:"primaryKey;index:idx_gateway_quota_retry_org,priority:2"`
 	RequestID            string    `gorm:"size:128;not null;uniqueIndex:uq_gateway_quota_retry,priority:1"`
 	UsageID              string    `gorm:"size:64;not null;uniqueIndex:uq_gateway_quota_retry,priority:2"`
@@ -105,7 +106,8 @@ func (gatewayQuotaRetryRecord) TableName() string { return "gateway_quota_retrie
 
 func newGatewayQuotaRetryRecord(value GatewayUsageRecord) gatewayQuotaRetryRecord {
 	return gatewayQuotaRetryRecord{
-		RequestID: value.RequestID, UsageID: value.UsageID, OrganizationID: value.OrganizationID, APIKeyID: value.APIKeyID,
+		UsageObservation: value.UsageObservation,
+		RequestID:        value.RequestID, UsageID: value.UsageID, OrganizationID: value.OrganizationID, APIKeyID: value.APIKeyID,
 		Model: value.Model, Endpoint: value.Endpoint, StatusCode: value.StatusCode, ErrorCode: value.ErrorCode,
 		InputTokens: value.InputTokens, CacheReadTokens: value.CacheReadTokens, CacheWriteTokens: value.CacheWriteTokens,
 		CacheReadCostAmount: value.CacheReadCostAmount, CacheWriteCostAmount: value.CacheWriteCostAmount,
@@ -117,7 +119,8 @@ func newGatewayQuotaRetryRecord(value GatewayUsageRecord) gatewayQuotaRetryRecor
 
 func (record gatewayQuotaRetryRecord) gatewayUsageRecord() GatewayUsageRecord {
 	return GatewayUsageRecord{
-		RequestID: record.RequestID, UsageID: record.UsageID, OrganizationID: record.OrganizationID, APIKeyID: record.APIKeyID,
+		UsageObservation: record.UsageObservation,
+		RequestID:        record.RequestID, UsageID: record.UsageID, OrganizationID: record.OrganizationID, APIKeyID: record.APIKeyID,
 		Model: record.Model, Endpoint: record.Endpoint, StatusCode: record.StatusCode, ErrorCode: record.ErrorCode,
 		InputTokens: record.InputTokens, CacheReadTokens: record.CacheReadTokens, CacheWriteTokens: record.CacheWriteTokens,
 		CacheReadCostAmount: record.CacheReadCostAmount, CacheWriteCostAmount: record.CacheWriteCostAmount,
@@ -168,7 +171,8 @@ func (repository *KeyRepository) RecordGatewayUsageAndQuota(ctx context.Context,
 			return gorm.ErrRecordNotFound
 		}
 		record := UsageRecord{
-			RequestID: value.RequestID, UsageID: value.UsageID, OrganizationID: value.OrganizationID, APIKeyID: value.APIKeyID,
+			UsageObservation: value.UsageObservation,
+			RequestID:        value.RequestID, UsageID: value.UsageID, OrganizationID: value.OrganizationID, APIKeyID: value.APIKeyID,
 			Model: value.Model, Endpoint: value.Endpoint, StatusCode: value.StatusCode, ErrorCode: value.ErrorCode,
 			InputTokens: value.InputTokens, CacheReadTokens: value.CacheReadTokens, CacheWriteTokens: value.CacheWriteTokens,
 			OutputTokens: value.OutputTokens, TotalTokens: value.TotalTokens,
