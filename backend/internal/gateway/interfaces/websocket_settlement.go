@@ -93,7 +93,9 @@ func (a *app) settleRealtimeFrame(r *http.Request, p provider, tracker *realtime
 		turn.state.usageError = "missing_terminal_usage"
 	}
 	status, code := http.StatusOK, errorcode.Code("")
-	if eventType == "response.failed" || eventType == "response.cancelled" || eventType == "response.canceled" {
+	responseStatus, _ := response["status"].(string)
+	if eventType == "response.failed" || eventType == "response.cancelled" || eventType == "response.canceled" ||
+		responseStatus == "failed" || responseStatus == "cancelled" || responseStatus == "canceled" {
 		status, code = http.StatusBadGateway, errorcode.UpstreamError
 	}
 	ctx := context.WithValue(r.Context(), gatewayUsageStateContextKey{}, &turn.state)

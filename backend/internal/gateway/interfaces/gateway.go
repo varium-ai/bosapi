@@ -97,6 +97,8 @@ type usageMetricsState struct {
 	anthropicUsage   map[string]any
 	streamCR         bool
 	streamDiscard    bool
+	streamProtocol   string
+	streamTerminal   bool
 	usageError       string
 	realtimeSettled  bool
 	settlement       *realtimeSettlement
@@ -1493,7 +1495,7 @@ func (a *app) recordRequest(r *http.Request, provider provider, status int, dura
 	inserted := true
 	var settlementErr error
 	if event.Persistent {
-		settlementErr = a.settleGatewayQuota(event)
+		inserted, settlementErr = a.settleGatewayQuotaOnce(event)
 	} else {
 		inserted, settlementErr = a.settleLocalQuotaOnce(event)
 	}
@@ -2035,7 +2037,13 @@ func observeSSEBlock(state *usageMetricsState, block []byte, observers ...func(m
 		return
 	}
 	payload := strings.TrimSpace(strings.Join(data, "\n"))
-	if payload == "" || payload == "[DONE]" {
+	if payload == "" {
+		return
+	}
+	if payload == "[DONE]" {
+		if state.streamProtocol == "" || state.streamProtocol == "chat" {
+			state.streamTerminal = true
+		}
 		return
 	}
 	var value map[string]any
@@ -2043,6 +2051,7 @@ func observeSSEBlock(state *usageMetricsState, block []byte, observers ...func(m
 		state.usageError = "invalid_sse_json"
 		return
 	}
+	observeSSECompletion(state, value, eventType)
 	for _, observe := range observers {
 		observe(value, eventType)
 	}
@@ -2103,6 +2112,9 @@ func observeSSEUsage(state *usageMetricsState, chunk []byte, final bool, observe
 			observeSSEBlock(state, state.streamBuffer, observers...)
 		}
 		state.streamBuffer = nil
+	}
+	if final && !state.streamTerminal && state.usageError == "" {
+		state.usageError = "missing_terminal_event"
 	}
 }
 

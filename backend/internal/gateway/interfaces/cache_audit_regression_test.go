@@ -137,7 +137,7 @@ func TestCacheAuditSSEExactLimit(t *testing.T) {
 	prefix := `data: {"padding":"`
 	suffix := `","usage":{"input_tokens":10,"input_tokens_details":{"cached_tokens":9}}}`
 	for _, extra := range []int{0, 1} {
-		frame := prefix + strings.Repeat("x", maxUsageSSEFrame-len(prefix)-len(suffix)+extra) + suffix + "\n\n"
+		frame := prefix + strings.Repeat("x", maxUsageSSEFrame-len(prefix)-len(suffix)+extra) + suffix + "\n\ndata: [DONE]\n\n"
 		state := &usageMetricsState{}
 		observeSSEUsage(state, []byte(frame), true)
 		if extra == 0 && (state.usageError != "" || state.metrics.InputTokens != 10 || state.metrics.CacheReadTokens != 9) {

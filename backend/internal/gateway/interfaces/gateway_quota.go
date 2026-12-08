@@ -559,21 +559,27 @@ func writeGatewayLimitError(w http.ResponseWriter, code errorcode.Code, reason s
 }
 
 func (a *app) settleGatewayQuota(event usageEvent) error {
+	_, err := a.settleGatewayQuotaOnce(event)
+	return err
+}
+
+// Return the ledger insertion result so replayed receipts do not enter local statistics.
+func (a *app) settleGatewayQuotaOnce(event usageEvent) (bool, error) {
 	if !event.Persistent {
-		return a.settleLocalQuota(event)
+		return a.settleLocalQuotaOnce(event)
 	}
 	if a.keyRepository == nil {
-		return errors.New("gateway key repository unavailable")
+		return false, errors.New("gateway key repository unavailable")
 	}
 	// Client disconnects must not cancel billing, but a database outage must not
 	// hold admission indefinitely. Retries reuse the idempotent usage identity.
 	ctx, cancel := context.WithTimeout(event.Context, 10*time.Second)
 	defer cancel()
 	record := gatewayUsageRecord(event)
+	var inserted bool
 	persist := func(op context.Context) (bool, error) {
 		var err error
 		for attempt := 0; attempt < 3; attempt++ {
-			var inserted bool
 			inserted, err = a.keyRepository.RecordGatewayUsageAndQuota(op, record)
 			if err == nil {
 				if recorder, ok := a.background.RateLimiter.(interface {
@@ -593,10 +599,10 @@ func (a *app) settleGatewayQuota(event usageEvent) error {
 		return false, err
 	}
 	if a.organizationQuota != nil && event.Key.OrgID > 0 {
-		return a.organizationQuota.Settle(ctx, uint64(event.Key.OrgID), max(0, event.Metrics.TotalTokens), max(0, event.Metrics.Cost), record.CreatedAt, persist)
+		err := a.organizationQuota.Settle(ctx, uint64(event.Key.OrgID), max(0, event.Metrics.TotalTokens), max(0, event.Metrics.Cost), record.CreatedAt, persist)
+		return inserted, err
 	}
-	_, err := persist(ctx)
-	return err
+	return persist(ctx)
 }
 
 func gatewayUsageRecord(event usageEvent) userinfra.GatewayUsageRecord {
