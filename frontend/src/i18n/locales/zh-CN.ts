@@ -627,6 +627,10 @@ export const zhCN = {
       '将该组织所有 Key（包含未显示在当前页及已禁用的 Key）所选周期的金额及 Token 已用额度归零，从当前时间重新计算。历史账单、累计用量、额度上限、Key 密钥及组织总额度保持不变。确认重置？',
     custom_quota_cycle: '自定义额度周期',
     quota_reset_start_at: '周期起始时间',
+    quota_reset_start_override_placeholder: '可选：选择统一的周期起始时间',
+    period_overrides_active: '当前已启用单周期重置锚点',
+    period_overrides_help:
+      '保持下方起始时间留空将保留这些单周期锚点；选择时间将统一覆盖为同一周期；关闭“自定义额度周期”将切回 UTC 自然周期。',
     quota_cycle_help:
       '默认按 UTC 自然周期；自定义后从起始时间起每 24 小时、7 天、30 天刷新。起始时间之前周期额度不生效。',
 

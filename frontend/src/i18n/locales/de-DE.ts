@@ -1232,6 +1232,10 @@ export const deDE: typeof enUS = {
       'Ausgewählte Kontingentzyklen für alle Keys dieser Organisation neu starten, einschließlich deaktivierter Keys und Keys auf anderen Seiten. Abrechnungsverlauf, Gesamtnutzung, Limits, Keys und Organisationsbudgets bleiben erhalten. Zurücksetzen?',
     custom_quota_cycle: 'Benutzerdefinierter Quotenzyklus',
     quota_reset_start_at: 'Startzeit des Zyklus',
+    quota_reset_start_override_placeholder: 'Optional: gemeinsame Startzeit wählen',
+    period_overrides_active: 'Einzelne Zyklus-Rücksetzzeiten sind aktiv',
+    period_overrides_help:
+      'Lassen Sie die Startzeit leer, um diese Rücksetzzeiten beizubehalten, wählen Sie eine Zeit für einen gemeinsamen Zyklus, oder deaktivieren Sie den Schalter für UTC-Kalenderzyklen.',
     quota_cycle_help:
       'Standard: UTC-Kalender. Benutzerdefinierte Zyklen beginnen zu dieser Zeit und wiederholen sich alle 24 Stunden, 7 Tage und 30 Tage. Vor der Startzeit gelten keine periodischen Limits.',
 

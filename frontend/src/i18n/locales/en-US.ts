@@ -657,6 +657,10 @@ export const enUS = {
       'Restart the selected quota cycle(s) for every key in this organization, including disabled keys and keys outside this page. Billing history, lifetime usage, limits, secrets and organization budgets are preserved. Reset?',
     custom_quota_cycle: 'Custom quota cycle',
     quota_reset_start_at: 'Cycle start time',
+    quota_reset_start_override_placeholder: 'Optional: pick a unified cycle start time',
+    period_overrides_active: 'Per-period quota reset anchors are active',
+    period_overrides_help:
+      'Leave Cycle start time blank to keep these anchors, pick a time below to replace them with one shared cycle, or turn off Custom quota cycle to return to UTC calendar cycles.',
     quota_cycle_help:
       'Default: UTC calendar. Custom cycles reset every 24 hours, 7 days and 30 days from this time. Periodic limits do not apply before the start time.',
 

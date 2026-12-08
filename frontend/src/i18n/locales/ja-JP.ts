@@ -1195,6 +1195,10 @@ export const jaJP: typeof enUS = {
       'この組織内の全 Key（無効化された Key や他ページの Key を含む）の選択した周期の使用量をリセットし、現在時刻から再計算します。請求履歴、累計使用量、上限値、Key シークレット、組織予算は保持されます。リセットしますか？',
     custom_quota_cycle: 'カスタムクォータ周期',
     quota_reset_start_at: '周期の開始時刻',
+    quota_reset_start_override_placeholder: '任意：共通の周期開始時刻を選択',
+    period_overrides_active: '個別周期のリセット時刻が有効です',
+    period_overrides_help:
+      '開始時刻を空のままにすると個別のリセット時刻が維持されます。時刻を選択すると共通周期に置き換わり、スイッチをオフにすると UTC カレンダー周期に戻ります。',
     quota_cycle_help:
       '既定は UTC カレンダーです。カスタム周期は開始時刻から 24 時間、7 日、30 日ごとに更新されます。開始時刻までは周期クォータを適用しません。',
 

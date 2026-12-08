@@ -1222,6 +1222,10 @@ export const esES: typeof enUS = {
       'Reiniciar los ciclos de cuota seleccionados para todas las claves de esta organización, incluidas las desactivadas y las de otras páginas. Se conservan el historial de facturación, el uso acumulado, los límites, los secretos y los presupuestos de la organización. ¿Restablecer?',
     custom_quota_cycle: 'Ciclo de cuota personalizado',
     quota_reset_start_at: 'Hora de inicio del ciclo',
+    quota_reset_start_override_placeholder: 'Opcional: elige una hora de inicio unificada',
+    period_overrides_active: 'Hay reinicios por periodo activos',
+    period_overrides_help:
+      'Deja la hora de inicio en blanco para conservar estos reinicios, elige una hora para reemplazarlos por un ciclo compartido, o desactiva el interruptor para volver al calendario UTC.',
     quota_cycle_help:
       'Predeterminado: calendario UTC. Los ciclos personalizados se repiten cada 24 horas, 7 días y 30 días desde esta hora. Los límites periódicos no se aplican antes del inicio.',
 

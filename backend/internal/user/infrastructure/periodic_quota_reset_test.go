@@ -113,3 +113,48 @@ func TestPopulatePeriodicUsageSkipsCalendarQueryForCustomAnchorKeys(t *testing.T
 		t.Fatal(err)
 	}
 }
+
+func TestPopulateCustomPeriodicUsageBatchesSharedResetWindow(t *testing.T) {
+	sqlDB, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	db, err := gorm.Open(mysql.New(mysql.Config{Conn: sqlDB, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	sharedReset := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+
+	// Three keys sharing the same reset anchor (e.g. after organization bulk reset)
+	// must be fetched in a single batched GROUP BY query instead of N queries.
+	mock.ExpectQuery("SELECT \\* FROM .*GROUP BY `entity_id`.*AS quota_usage").
+		WillReturnRows(sqlmock.NewRows([]string{"entity_id", "period", "tokens", "amount"}).
+			AddRow(uint64(1), 0, int64(100), 1.25).
+			AddRow(uint64(1), 1, int64(200), 2.50).
+			AddRow(uint64(2), 2, int64(300), 3.75))
+
+	keys := []domain.APIKey{
+		{ID: 1, QuotaResetStartAt: &sharedReset, DailyUsedTokens: 999},
+		{ID: 2, QuotaResetStartAt: &sharedReset, DailyUsedTokens: 999},
+		{ID: 3, QuotaResetStartAt: &sharedReset, DailyUsedTokens: 999, MonthlyUsedAmount: 9.9},
+	}
+	if err := NewKeyRepository(db).populatePeriodicUsageAt(context.Background(), keys, now); err != nil {
+		t.Fatalf("populatePeriodicUsageAt failed: %v", err)
+	}
+	if keys[0].DailyUsedTokens != 100 || keys[0].WeeklyUsedTokens != 200 || keys[0].MonthlyUsedTokens != 0 {
+		t.Fatalf("key 1 usage=%+v", keys[0])
+	}
+	if keys[1].DailyUsedTokens != 0 || keys[1].MonthlyUsedTokens != 300 || keys[1].MonthlyUsedAmount != 3.75 {
+		t.Fatalf("key 2 usage=%+v", keys[1])
+	}
+	// Key 3 had no rows in the reset window; stale cached values must be zeroed.
+	if keys[2].DailyUsedTokens != 0 || keys[2].MonthlyUsedAmount != 0 {
+		t.Fatalf("key 3 stale usage not cleared: %+v", keys[2])
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}

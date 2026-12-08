@@ -109,6 +109,11 @@ export const KeyEditFields: React.FC<{
             record.weekly_quota_reset_at ||
             record.monthly_quota_reset_at,
           )}
+          periodOverrides={{
+            daily: record.daily_quota_reset_at,
+            weekly: record.weekly_quota_reset_at,
+            monthly: record.monthly_quota_reset_at,
+          }}
         />
         {(['daily', 'weekly', 'monthly'] as const).map(period => (
           <Row gutter={16} key={period}>
