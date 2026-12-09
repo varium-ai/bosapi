@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
 )
 
 var codexUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
@@ -213,11 +215,21 @@ func TestCodexStickyDropsStaleTurnStateOnProviderFailoverAndRejectsInvalidHeader
 	source := codexSessionSource(r, "", "")
 	a.saveCodexTurnState(r.Context(), key, p1, source, "ts-from-p1")
 
-	// On failover to provider 20, stale turn-state from provider 10 must be stripped.
+	// On failover to provider 20, stale turn-state from provider 10 must be stripped
+	// even if the client echoes an older turn-state value from provider 10.
 	dst := make(http.Header)
 	a.prepareCodexUpstreamHeaders(r.Context(), dst, r, p2, "", "")
 	if got := dst.Get(codexTurnStateHeader); got != "" {
 		t.Fatalf("expected stale turn-state stripped on failover, got %q", got)
+	}
+	rOlder := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	rOlder = rOlder.WithContext(context.WithValue(rOlder.Context(), gatewayAPIKeyRequestKey{}, key))
+	rOlder.Header.Set("session_id", "sess-abc")
+	rOlder.Header.Set(codexTurnStateHeader, "ts-older-from-p1")
+	dstOlder := make(http.Header)
+	a.prepareCodexUpstreamHeaders(rOlder.Context(), dstOlder, rOlder, p2, "", "")
+	if got := dstOlder.Get(codexTurnStateHeader); got != "" {
+		t.Fatalf("expected older stale turn-state stripped on failover, got %q", got)
 	}
 
 	// Control characters / header injection attempts must be ignored.
@@ -228,5 +240,88 @@ func TestCodexStickyDropsStaleTurnStateOnProviderFailoverAndRejectsInvalidHeader
 	a.prepareCodexUpstreamHeaders(bad.Context(), dstBad, bad, p1, "", "")
 	if got := dstBad.Get(codexTurnStateHeader); got != "" {
 		t.Fatalf("expected invalid header rejected, got %q", got)
+	}
+}
+
+func TestCodexChatDigestSeparatesConcurrentSessionsSharingSystemPrompt(t *testing.T) {
+	a, key1, _ := codexStickyTestApp(t)
+	var seenHeaders []http.Header
+	a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seenHeaders = append(seenHeaders, r.Header.Clone())
+		return &http.Response{
+			StatusCode: 200,
+			Header:     http.Header{"Content-Type": {"text/event-stream"}},
+			Body:       io.NopCloser(strings.NewReader(codexMetadataStream)),
+		}, nil
+	})}
+
+	send := func(body string) {
+		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+key1)
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+	}
+
+	send(`{"model":"alias","messages":[{"role":"system","content":"shared system prompt"},{"role":"user","content":"topic alpha"}]}`)
+	send(`{"model":"alias","messages":[{"role":"system","content":"shared system prompt"},{"role":"user","content":"topic beta"}]}`)
+	send(`{"model":"alias","messages":[{"role":"system","content":"shared system prompt"},{"role":"user","content":"topic alpha"},{"role":"assistant","content":"ok"},{"role":"user","content":"follow-up"}]}`)
+
+	sessAlpha1 := seenHeaders[0].Get("session_id")
+	sessBeta := seenHeaders[1].Get("session_id")
+	sessAlpha2 := seenHeaders[2].Get("session_id")
+	if sessAlpha1 == sessBeta {
+		t.Fatalf("different user conversations sharing system prompt must not collide: both got %q", sessAlpha1)
+	}
+	if sessAlpha1 != sessAlpha2 {
+		t.Fatalf("multi-turn conversation must keep stable session_id: %q vs %q", sessAlpha1, sessAlpha2)
+	}
+}
+
+func TestCodexWebSocketCapturesAndReturnsHandshakeTurnState(t *testing.T) {
+	a := testApp(t)
+	key := apiKey{ID: 7, OrgID: 9, Hash: "hash-ws"}
+	p := provider{ID: 1, Type: "oauth", Platform: "openai", AccessToken: "tok", AccountID: "acct-1"}
+
+	upstreamServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(codexTurnStateHeader, "ts-ws-handshake-1")
+		conn, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.CloseNow()
+		<-r.Context().Done()
+	}))
+	defer upstreamServer.Close()
+
+	gatewayServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(context.WithValue(r.Context(), gatewayAPIKeyRequestKey{}, key))
+		headers := make(http.Header)
+		sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), headers, r, p, "", "")
+		target := "ws" + strings.TrimPrefix(upstreamServer.URL, "http")
+		a.bridgeWebSocketWithDialHook(w, r, target, headers, func(res *http.Response) {
+			a.captureCodexTurnState(r.Context(), w, r, p, res, sessionSource, true)
+		})
+	}))
+	defer gatewayServer.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(gatewayServer.URL, "http"), &websocket.DialOptions{
+		HTTPHeader: http.Header{"session_id": {"ws-client-session-1"}},
+	})
+	if err != nil {
+		t.Fatalf("websocket dial failed: %v", err)
+	}
+	defer conn.CloseNow()
+
+	if got := resp.Header.Get(codexTurnStateHeader); got != "ts-ws-handshake-1" {
+		t.Fatalf("downstream handshake %s = %q, want ts-ws-handshake-1", codexTurnStateHeader, got)
+	}
+	stored, ok := a.loadCodexTurnState(ctx, key, "hdr_sess:ws-client-session-1")
+	if !ok || stored.TurnState != "ts-ws-handshake-1" || stored.ProviderID != p.ID {
+		t.Fatalf("expected stored turn-state from websocket handshake, got ok=%v entry=%+v", ok, stored)
 	}
 }

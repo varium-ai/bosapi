@@ -88,7 +88,16 @@ func buildCodexDigestPrefix(payload []byte) string {
 	if len(root.System) > 0 && string(bytes.TrimSpace(root.System)) != "null" {
 		prev = hashCodexDigestSegment("sys", canonicalCodexDigestJSON(root.System))
 	}
-	return hashCodexDigestSegment(prev, canonicalCodexDigestJSON(items[0]))
+	for _, raw := range items {
+		prev = hashCodexDigestSegment(prev, canonicalCodexDigestJSON(raw))
+		var msg struct {
+			Role string `json:"role"`
+		}
+		if json.Unmarshal(raw, &msg) != nil || (msg.Role != "system" && msg.Role != "developer") {
+			break
+		}
+	}
+	return prev
 }
 
 // codexMappedSessionID deterministically maps a client session identifier into a
@@ -228,8 +237,8 @@ func (a *app) prepareCodexUpstreamHeaders(ctx context.Context, dst http.Header, 
 	stored, hasStored := a.loadCodexTurnState(ctx, key, sessionSource)
 
 	if clientTurnState != "" {
-		// Drop stale turn-state when the conversation failed over to another upstream account.
-		if hasStored && stored.ProviderID > 0 && p.ID > 0 && stored.ProviderID != p.ID && stored.TurnState == clientTurnState {
+		// Drop stale turn-state whenever this session was last bound to a different upstream account.
+		if hasStored && stored.ProviderID > 0 && p.ID > 0 && stored.ProviderID != p.ID {
 			return sessionSource
 		}
 		dst.Set(codexTurnStateHeader, clientTurnState)

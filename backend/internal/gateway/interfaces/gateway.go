@@ -2268,16 +2268,16 @@ func (a *app) upstreamRequestWithHeaders(ctx context.Context, p provider, path s
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+p.AccessToken)
-	req.Header.Set("ChatGPT-Account-ID", p.AccountID)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	subscription.ApplyCodexClientHeaders(req.Header)
 	for name, values := range extraHeaders {
 		if len(values) > 0 {
 			req.Header.Set(name, values[0])
 		}
 	}
+	req.Header.Set("Authorization", "Bearer "+p.AccessToken)
+	req.Header.Set("ChatGPT-Account-ID", p.AccountID)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+	subscription.ApplyCodexClientHeaders(req.Header)
 	client := *upstreamClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := a.doUpstream(&client, req, p, payload, a.client.Timeout)
