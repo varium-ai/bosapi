@@ -1,9 +1,9 @@
 # README presentation assets
 
-`banner.svg` is an original vector composition for this repository, using the
-canonical BOS API mark from `../logo.svg`. `banner.png` is its 1600 by 600 pixel
-raster export. Colors follow the official website: charcoal `#0c0e14`, raised
-surfaces `#141722`, champagne `#e0c99a`, and bronze `#af9566`.
+`banner.svg` is an original vector composition for this repository, matching the
+official website's visual system. `banner.png` is its 1600 by 600 pixel
+high-DPI raster export. Colors follow the official website: pure white `#ffffff`,
+cool frosted surfaces `#f7f9fe`, obsidian ink `#121317`, and spectrum blue `#3279f9`.
 
 The banner's application-to-model flow is illustrative. It contains no measured
 performance, third-party model logos, or claims about additional security features.

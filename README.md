@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://bosapi.net/" title="BOS API — Open-Source Self-Hosted Enterprise AI Gateway">
-    <img src="assets/readme/banner.png" width="1200" alt="BOS API — Your models. One gateway. Open-source self-hosted AI gateway for team access controls, secret redaction, and usage accounting.">
+    <img src="assets/readme/banner.png" width="1200" alt="BosAPI — Your enterprise AI gateway, self-hosted. Keep upstream API keys and official OAuth subscriptions on your servers, issue scoped team keys, redact secrets in memory, and audit usage.">
   </a>
 </p>
 
