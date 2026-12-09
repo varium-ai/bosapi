@@ -6,19 +6,24 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/redis/go-redis/v9"
 )
 
 const (
-	codexTurnStateHeader    = "X-Codex-Turn-State"
-	codexConversationHeader = "X-BOS-Conversation-ID"
-	codexTurnStateTTL       = 30 * time.Minute
-	codexTurnStateMaxBytes  = 4096
-	codexTurnStateMaxLocal  = 4096
-	codexTurnStateKeyPrefix = "bos:gateway:codex-turn-state:v1:"
+	codexTurnStateHeader         = "X-Codex-Turn-State"
+	codexTurnStateEnvelopePrefix = "bos_ts_v1."
+	codexConversationHeader      = "X-BOS-Conversation-ID"
+	codexTurnStateTTL            = 30 * time.Minute
+	codexTurnStateMaxBytes       = 4096
+	codexTurnStateMaxLocal       = 4096
+	codexTurnStateKeyPrefix      = "bos:gateway:codex-turn-state:v1:"
 )
 
 type codexTurnStateEntry struct {
@@ -142,6 +147,33 @@ func requestAPIKeyFromContext(r *http.Request) apiKey {
 	return key
 }
 
+func wrapCodexTurnState(providerID int, raw string) string {
+	if providerID <= 0 || raw == "" {
+		return raw
+	}
+	wrapped := fmt.Sprintf("%s%d.%s", codexTurnStateEnvelopePrefix, providerID, raw)
+	if len(wrapped) > codexTurnStateMaxBytes {
+		return raw
+	}
+	return wrapped
+}
+
+func unwrapCodexTurnState(value string) (int, string, bool) {
+	if !strings.HasPrefix(value, codexTurnStateEnvelopePrefix) {
+		return 0, value, false
+	}
+	rest := strings.TrimPrefix(value, codexTurnStateEnvelopePrefix)
+	dot := strings.IndexByte(rest, '.')
+	if dot <= 0 || dot >= len(rest)-1 {
+		return 0, "", true
+	}
+	providerID, err := strconv.Atoi(rest[:dot])
+	if err != nil || providerID <= 0 {
+		return 0, "", true
+	}
+	return providerID, rest[dot+1:], true
+}
+
 func (a *app) loadCodexTurnState(ctx context.Context, key apiKey, sessionSource string) (codexTurnStateEntry, bool) {
 	if a == nil || sessionSource == "" || (key.ID <= 0 && key.Hash == "") {
 		return codexTurnStateEntry{}, false
@@ -151,14 +183,20 @@ func (a *app) loadCodexTurnState(ctx context.Context, key apiKey, sessionSource 
 		opCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 		raw, err := a.redisClient.Get(opCtx, storageKey).Bytes()
 		cancel()
-		if err != nil || len(raw) == 0 {
+		if err == nil {
+			if len(raw) == 0 {
+				return codexTurnStateEntry{}, false
+			}
+			var entry codexTurnStateEntry
+			if json.Unmarshal(raw, &entry) != nil || entry.TurnState == "" {
+				return codexTurnStateEntry{}, false
+			}
+			return entry, true
+		}
+		if errors.Is(err, redis.Nil) {
 			return codexTurnStateEntry{}, false
 		}
-		var entry codexTurnStateEntry
-		if json.Unmarshal(raw, &entry) != nil || entry.TurnState == "" {
-			return codexTurnStateEntry{}, false
-		}
-		return entry, true
+		// Redis unavailable: fall back to local memory store.
 	}
 
 	now := time.Now()
@@ -189,14 +227,15 @@ func (a *app) saveCodexTurnState(ctx context.Context, key apiKey, p provider, se
 		ExpiresAt:  time.Now().Add(codexTurnStateTTL),
 	}
 	if a.redisClient != nil {
-		raw, err := json.Marshal(entry)
-		if err != nil {
-			return
+		if raw, err := json.Marshal(entry); err == nil {
+			opCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+			err = a.redisClient.Set(opCtx, storageKey, raw, codexTurnStateTTL).Err()
+			cancel()
+			if err == nil {
+				return
+			}
 		}
-		opCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-		_ = a.redisClient.Set(opCtx, storageKey, raw, codexTurnStateTTL).Err()
-		cancel()
-		return
+		// Redis unavailable: fall back to local memory store.
 	}
 
 	now := time.Now()
@@ -237,6 +276,13 @@ func (a *app) prepareCodexUpstreamHeaders(ctx context.Context, dst http.Header, 
 	stored, hasStored := a.loadCodexTurnState(ctx, key, sessionSource)
 
 	if clientTurnState != "" {
+		envProviderID, unwrapped, isWrapped := unwrapCodexTurnState(clientTurnState)
+		if isWrapped {
+			if unwrapped == "" || (p.ID > 0 && envProviderID != p.ID) {
+				return sessionSource
+			}
+			clientTurnState = unwrapped
+		}
 		// Drop stale turn-state whenever this session was last bound to a different upstream account.
 		if hasStored && stored.ProviderID > 0 && p.ID > 0 && stored.ProviderID != p.ID {
 			return sessionSource
@@ -262,7 +308,7 @@ func (a *app) captureCodexTurnState(ctx context.Context, w http.ResponseWriter, 
 		return
 	}
 	if forwardToClient && w != nil {
-		w.Header().Set(codexTurnStateHeader, turnState)
+		w.Header().Set(codexTurnStateHeader, wrapCodexTurnState(p.ID, turnState))
 	}
 	if sessionSource != "" {
 		a.saveCodexTurnState(ctx, requestAPIKeyFromContext(r), p, sessionSource, turnState)

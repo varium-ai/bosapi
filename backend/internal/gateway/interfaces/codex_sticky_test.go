@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/redis/go-redis/v9"
 )
 
 var codexUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
@@ -66,8 +67,9 @@ func TestCodexResponsesStickyHeadersAndMetadataDrop(t *testing.T) {
 	if w1.Code != 200 {
 		t.Fatalf("turn 1 status=%d body=%s", w1.Code, w1.Body.String())
 	}
-	if got := w1.Header().Get(codexTurnStateHeader); got != "ts-shard-d-v1" {
-		t.Fatalf("turn 1 response %s = %q, want ts-shard-d-v1", codexTurnStateHeader, got)
+	turn1ClientTS := w1.Header().Get(codexTurnStateHeader)
+	if want := wrapCodexTurnState(1, "ts-shard-d-v1"); turn1ClientTS != want {
+		t.Fatalf("turn 1 response %s = %q, want %q", codexTurnStateHeader, turn1ClientTS, want)
 	}
 	if len(seen) != 1 {
 		t.Fatalf("expected 1 upstream call, got %d", len(seen))
@@ -80,11 +82,11 @@ func TestCodexResponsesStickyHeadersAndMetadataDrop(t *testing.T) {
 		t.Fatalf("x-codex-turn-metadata must never be forwarded, got %q", meta)
 	}
 
-	// Turn 2: client echoes turn-state; upstream receives same mapped session_id and turn-state.
+	// Turn 2: client echoes wrapped turn-state; upstream receives unwrapped raw token and same mapped session_id.
 	r2 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"alias","input":[{"role":"user","content":"turn 1"},{"role":"user","content":"turn 2"}],"stream":true}`))
 	r2.Header.Set("Authorization", "Bearer "+key1)
 	r2.Header.Set("session_id", "opencode-custom-prefix-123")
-	r2.Header.Set(codexTurnStateHeader, "ts-shard-d-v1")
+	r2.Header.Set(codexTurnStateHeader, turn1ClientTS)
 	w2 := httptest.NewRecorder()
 	a.routes().ServeHTTP(w2, r2)
 	if w2.Code != 200 {
@@ -96,8 +98,8 @@ func TestCodexResponsesStickyHeadersAndMetadataDrop(t *testing.T) {
 	if got := seen[1].Get(codexTurnStateHeader); got != "ts-shard-d-v1" {
 		t.Fatalf("turn 2 upstream %s = %q, want ts-shard-d-v1", codexTurnStateHeader, got)
 	}
-	if got := w2.Header().Get(codexTurnStateHeader); got != "ts-shard-d-v2" {
-		t.Fatalf("turn 2 response %s = %q, want ts-shard-d-v2", codexTurnStateHeader, got)
+	if got, want := w2.Header().Get(codexTurnStateHeader), wrapCodexTurnState(1, "ts-shard-d-v2"); got != want {
+		t.Fatalf("turn 2 response %s = %q, want %q", codexTurnStateHeader, got, want)
 	}
 }
 
@@ -317,11 +319,59 @@ func TestCodexWebSocketCapturesAndReturnsHandshakeTurnState(t *testing.T) {
 	}
 	defer conn.CloseNow()
 
-	if got := resp.Header.Get(codexTurnStateHeader); got != "ts-ws-handshake-1" {
-		t.Fatalf("downstream handshake %s = %q, want ts-ws-handshake-1", codexTurnStateHeader, got)
+	if got, want := resp.Header.Get(codexTurnStateHeader), wrapCodexTurnState(p.ID, "ts-ws-handshake-1"); got != want {
+		t.Fatalf("downstream handshake %s = %q, want %q", codexTurnStateHeader, got, want)
 	}
 	stored, ok := a.loadCodexTurnState(ctx, key, "hdr_sess:ws-client-session-1")
 	if !ok || stored.TurnState != "ts-ws-handshake-1" || stored.ProviderID != p.ID {
 		t.Fatalf("expected stored turn-state from websocket handshake, got ok=%v entry=%+v", ok, stored)
+	}
+}
+
+func TestCodexStickyDropsCrossProviderTurnStateAfterCacheExpiry(t *testing.T) {
+	a := testApp(t)
+	key := apiKey{ID: 7, OrgID: 1, Hash: "hash-expiry"}
+	p1 := provider{ID: 10, Type: "oauth", Platform: "openai"}
+	p2 := provider{ID: 20, Type: "oauth", Platform: "openai"}
+
+	// No stored state (simulates TTL expiration or Redis flush): wrapped token still
+	// carries provider 10 scope and must be dropped when routed to provider 20.
+	r := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	r = r.WithContext(context.WithValue(r.Context(), gatewayAPIKeyRequestKey{}, key))
+	r.Header.Set("session_id", "sess-expired")
+	r.Header.Set(codexTurnStateHeader, wrapCodexTurnState(p1.ID, "ts-from-p1"))
+
+	dstOther := make(http.Header)
+	a.prepareCodexUpstreamHeaders(r.Context(), dstOther, r, p2, "", "")
+	if got := dstOther.Get(codexTurnStateHeader); got != "" {
+		t.Fatalf("expected cross-provider wrapped turn-state dropped after cache expiry, got %q", got)
+	}
+
+	// Same provider receives the unwrapped raw token.
+	dstSame := make(http.Header)
+	a.prepareCodexUpstreamHeaders(r.Context(), dstSame, r, p1, "", "")
+	if got := dstSame.Get(codexTurnStateHeader); got != "ts-from-p1" {
+		t.Fatalf("expected unwrapped turn-state on matching provider, got %q", got)
+	}
+}
+
+func TestCodexStickyFallsBackToLocalStoreOnRedisFailure(t *testing.T) {
+	a := testApp(t)
+	// Point Redis client to a closed local port so every Redis call fails fast.
+	a.redisClient = redis.NewClient(&redis.Options{
+		Addr:        "127.0.0.1:1",
+		DialTimeout: 50 * time.Millisecond,
+		MaxRetries:  0,
+	})
+	defer a.redisClient.Close()
+
+	key := apiKey{ID: 9, OrgID: 2, Hash: "hash-redis-fail"}
+	p := provider{ID: 15, Type: "oauth", Platform: "openai"}
+	ctx := context.Background()
+
+	a.saveCodexTurnState(ctx, key, p, "hdr_sess:redis-down", "ts-local-fallback")
+	entry, ok := a.loadCodexTurnState(ctx, key, "hdr_sess:redis-down")
+	if !ok || entry.TurnState != "ts-local-fallback" || entry.ProviderID != p.ID {
+		t.Fatalf("expected local store fallback when Redis fails, got ok=%v entry=%+v", ok, entry)
 	}
 }
