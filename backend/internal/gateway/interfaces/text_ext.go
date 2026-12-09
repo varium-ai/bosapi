@@ -102,8 +102,14 @@ func (a *app) compact(w http.ResponseWriter, r *http.Request, p provider) {
 	if len(request["instructions"]) == 0 {
 		request["instructions"] = json.RawMessage(`""`)
 	}
+	var promptCacheKey string
+	if len(request["prompt_cache_key"]) > 0 {
+		_ = json.Unmarshal(request["prompt_cache_key"], &promptCacheKey)
+	}
 	payload, _ := json.Marshal(request)
-	res, err := a.upstreamRequest(r.Context(), p, "/responses", payload)
+	extraHeaders := make(http.Header)
+	sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), extraHeaders, r, p, promptCacheKey, "")
+	res, err := a.upstreamRequestWithHeaders(r.Context(), p, "/responses", payload, extraHeaders, a.client)
 	if err != nil {
 		fail(w, 502, errorcode.UpstreamError)
 		return
@@ -117,6 +123,7 @@ func (a *app) compact(w http.ResponseWriter, r *http.Request, p provider) {
 		fail(w, res.StatusCode, errorcode.UpstreamError)
 		return
 	}
+	a.captureCodexTurnState(r.Context(), w, r, p, res, sessionSource, true)
 	response, err := completedResponse(res.Body)
 	if err != nil {
 		fail(w, 502, errorcode.UpstreamError)

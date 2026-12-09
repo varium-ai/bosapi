@@ -1,0 +1,232 @@
+package interfaces
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+var codexUUIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+func codexStickyTestApp(t *testing.T) (*app, string, string) {
+	t.Helper()
+	a, key1 := crossTestApp(t, "openai_responses")
+	p := a.data.Providers[0]
+	p.Type = "oauth"
+	p.Platform = "openai"
+	p.AccessToken = "oauth-token"
+	p.AccountID = "acct-20"
+	p.ExpiresAt = time.Now().Add(time.Hour)
+	a.data.Providers[0] = p
+
+	key2 := "sk-gw-" + random(32)
+	second := a.data.Keys[0]
+	second.ID = second.ID + 1
+	second.Name = "tenant-2"
+	second.Hash = digest(key2)
+	a.data.Keys = append(a.data.Keys, second)
+	return a, key1, key2
+}
+
+func TestCodexResponsesStickyHeadersAndMetadataDrop(t *testing.T) {
+	a, key1, _ := codexStickyTestApp(t)
+	var seen []http.Header
+	turn := 0
+	a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		turn++
+		seen = append(seen, r.Header.Clone())
+		hdr := http.Header{"Content-Type": {"text/event-stream"}}
+		if turn == 1 {
+			hdr.Set(codexTurnStateHeader, "ts-shard-d-v1")
+		} else {
+			hdr.Set(codexTurnStateHeader, "ts-shard-d-v2")
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     hdr,
+			Body:       io.NopCloser(strings.NewReader(codexMetadataStream)),
+		}, nil
+	})}
+
+	// Turn 1: client sends non-UUID session_id and sensitive x-codex-turn-metadata.
+	r1 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"alias","input":[{"role":"user","content":"turn 1"}],"stream":true}`))
+	r1.Header.Set("Authorization", "Bearer "+key1)
+	r1.Header.Set("session_id", "opencode-custom-prefix-123")
+	r1.Header.Set("x-codex-turn-metadata", `{"cwd":"/Users/alice/secret"}`)
+	w1 := httptest.NewRecorder()
+	a.routes().ServeHTTP(w1, r1)
+	if w1.Code != 200 {
+		t.Fatalf("turn 1 status=%d body=%s", w1.Code, w1.Body.String())
+	}
+	if got := w1.Header().Get(codexTurnStateHeader); got != "ts-shard-d-v1" {
+		t.Fatalf("turn 1 response %s = %q, want ts-shard-d-v1", codexTurnStateHeader, got)
+	}
+	if len(seen) != 1 {
+		t.Fatalf("expected 1 upstream call, got %d", len(seen))
+	}
+	sess1 := seen[0].Get("session_id")
+	if !codexUUIDPattern.MatchString(sess1) || sess1 == "opencode-custom-prefix-123" {
+		t.Fatalf("expected mapped standard UUID session_id, got %q", sess1)
+	}
+	if meta := seen[0].Get("x-codex-turn-metadata"); meta != "" {
+		t.Fatalf("x-codex-turn-metadata must never be forwarded, got %q", meta)
+	}
+
+	// Turn 2: client echoes turn-state; upstream receives same mapped session_id and turn-state.
+	r2 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"alias","input":[{"role":"user","content":"turn 1"},{"role":"user","content":"turn 2"}],"stream":true}`))
+	r2.Header.Set("Authorization", "Bearer "+key1)
+	r2.Header.Set("session_id", "opencode-custom-prefix-123")
+	r2.Header.Set(codexTurnStateHeader, "ts-shard-d-v1")
+	w2 := httptest.NewRecorder()
+	a.routes().ServeHTTP(w2, r2)
+	if w2.Code != 200 {
+		t.Fatalf("turn 2 status=%d body=%s", w2.Code, w2.Body.String())
+	}
+	if got := seen[1].Get("session_id"); got != sess1 {
+		t.Fatalf("turn 2 session_id = %q, want %q", got, sess1)
+	}
+	if got := seen[1].Get(codexTurnStateHeader); got != "ts-shard-d-v1" {
+		t.Fatalf("turn 2 upstream %s = %q, want ts-shard-d-v1", codexTurnStateHeader, got)
+	}
+	if got := w2.Header().Get(codexTurnStateHeader); got != "ts-shard-d-v2" {
+		t.Fatalf("turn 2 response %s = %q, want ts-shard-d-v2", codexTurnStateHeader, got)
+	}
+}
+
+func TestCodexStickyTenantIsolationOnSharedAccount(t *testing.T) {
+	a, key1, key2 := codexStickyTestApp(t)
+	var seen []http.Header
+	call := 0
+	a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		call++
+		seen = append(seen, r.Header.Clone())
+		hdr := http.Header{"Content-Type": {"text/event-stream"}}
+		if call == 1 {
+			hdr.Set(codexTurnStateHeader, "ts-tenant-1")
+		} else if call == 2 {
+			hdr.Set(codexTurnStateHeader, "ts-tenant-2")
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     hdr,
+			Body:       io.NopCloser(strings.NewReader(codexMetadataStream)),
+		}, nil
+	})}
+
+	// Both tenants share the same OAuth account and send the same hardcoded session_id="default".
+	send := func(key string) {
+		r := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"alias","input":[{"role":"user","content":"hi"}],"stream":true}`))
+		r.Header.Set("Authorization", "Bearer "+key)
+		r.Header.Set("session_id", "default")
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+		}
+	}
+	send(key1) // call 1 -> stores ts-tenant-1
+	send(key2) // call 2 -> stores ts-tenant-2
+	send(key1) // call 3 -> gateway restores ts-tenant-1 (not ts-tenant-2)
+	send(key2) // call 4 -> gateway restores ts-tenant-2 (not ts-tenant-1)
+
+	if seen[0].Get("session_id") == seen[1].Get("session_id") {
+		t.Fatalf("shared account tenants must get distinct mapped session_ids, both got %q", seen[0].Get("session_id"))
+	}
+	if got := seen[2].Get(codexTurnStateHeader); got != "ts-tenant-1" {
+		t.Fatalf("tenant 1 fallback turn-state = %q, want ts-tenant-1", got)
+	}
+	if got := seen[3].Get(codexTurnStateHeader); got != "ts-tenant-2" {
+		t.Fatalf("tenant 2 fallback turn-state = %q, want ts-tenant-2", got)
+	}
+}
+
+func TestCodexChatGatewayFallbackStickyHeadersAndPromptCacheKey(t *testing.T) {
+	a, key1, _ := codexStickyTestApp(t)
+	var seenHeaders []http.Header
+	var seenBodies []map[string]any
+	a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		seenHeaders = append(seenHeaders, r.Header.Clone())
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		seenBodies = append(seenBodies, body)
+		hdr := http.Header{
+			"Content-Type":       {"text/event-stream"},
+			codexTurnStateHeader: {"ts-chat-shard-1"},
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     hdr,
+			Body:       io.NopCloser(strings.NewReader(codexMetadataStream)),
+		}, nil
+	})}
+
+	// Turn 1: plain /v1/chat/completions without session_id or prompt_cache_key.
+	r1 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"alias","messages":[{"role":"system","content":"sys"},{"role":"user","content":"hello"}]}`))
+	r1.Header.Set("Authorization", "Bearer "+key1)
+	w1 := httptest.NewRecorder()
+	a.routes().ServeHTTP(w1, r1)
+	if w1.Code != 200 {
+		t.Fatalf("turn 1 status=%d body=%s", w1.Code, w1.Body.String())
+	}
+
+	// Turn 2: appends assistant + next user message; digest prefix keeps opening anchor identical.
+	r2 := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"alias","messages":[{"role":"system","content":"sys"},{"role":"user","content":"hello"},{"role":"assistant","content":"hi"},{"role":"user","content":"next"}]}`))
+	r2.Header.Set("Authorization", "Bearer "+key1)
+	w2 := httptest.NewRecorder()
+	a.routes().ServeHTTP(w2, r2)
+	if w2.Code != 200 {
+		t.Fatalf("turn 2 status=%d body=%s", w2.Code, w2.Body.String())
+	}
+
+	sess1 := seenHeaders[0].Get("session_id")
+	sess2 := seenHeaders[1].Get("session_id")
+	if !codexUUIDPattern.MatchString(sess1) || sess1 != sess2 {
+		t.Fatalf("expected stable UUID session_id across chat turns, got %q vs %q", sess1, sess2)
+	}
+	if seenBodies[0]["prompt_cache_key"] != sess1 || seenBodies[1]["prompt_cache_key"] != sess1 {
+		t.Fatalf("expected injected prompt_cache_key=%q, got %#v / %#v", sess1, seenBodies[0]["prompt_cache_key"], seenBodies[1]["prompt_cache_key"])
+	}
+	if got := seenHeaders[1].Get(codexTurnStateHeader); got != "ts-chat-shard-1" {
+		t.Fatalf("turn 2 expected gateway-restored turn-state ts-chat-shard-1, got %q", got)
+	}
+}
+
+func TestCodexStickyDropsStaleTurnStateOnProviderFailoverAndRejectsInvalidHeaders(t *testing.T) {
+	a := testApp(t)
+	key := apiKey{ID: 7, OrgID: 1, Hash: "hash-7"}
+	p1 := provider{ID: 10, Type: "oauth", Platform: "openai"}
+	p2 := provider{ID: 20, Type: "oauth", Platform: "openai"}
+
+	r := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	r = r.WithContext(context.WithValue(r.Context(), gatewayAPIKeyRequestKey{}, key))
+	r.Header.Set("session_id", "sess-abc")
+	r.Header.Set(codexTurnStateHeader, "ts-from-p1")
+
+	// Save turn-state bound to provider 10.
+	source := codexSessionSource(r, "", "")
+	a.saveCodexTurnState(r.Context(), key, p1, source, "ts-from-p1")
+
+	// On failover to provider 20, stale turn-state from provider 10 must be stripped.
+	dst := make(http.Header)
+	a.prepareCodexUpstreamHeaders(r.Context(), dst, r, p2, "", "")
+	if got := dst.Get(codexTurnStateHeader); got != "" {
+		t.Fatalf("expected stale turn-state stripped on failover, got %q", got)
+	}
+
+	// Control characters / header injection attempts must be ignored.
+	bad := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	bad = bad.WithContext(context.WithValue(bad.Context(), gatewayAPIKeyRequestKey{}, key))
+	bad.Header.Set(codexTurnStateHeader, "bad\r\nX-Injected: 1")
+	dstBad := make(http.Header)
+	a.prepareCodexUpstreamHeaders(bad.Context(), dstBad, bad, p1, "", "")
+	if got := dstBad.Get(codexTurnStateHeader); got != "" {
+		t.Fatalf("expected invalid header rejected, got %q", got)
+	}
+}

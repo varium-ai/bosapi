@@ -40,6 +40,7 @@ func (a *app) responsesWebSocket(w http.ResponseWriter, r *http.Request, p provi
 		headers.Set("Authorization", "Bearer "+p.AccessToken)
 		headers.Set("ChatGPT-Account-ID", p.AccountID)
 		subscription.ApplyCodexClientHeaders(headers)
+		a.prepareCodexUpstreamHeaders(r.Context(), headers, r, p, "", "")
 	}
 	a.bridgeWebSocket(w, r, target, headers)
 }

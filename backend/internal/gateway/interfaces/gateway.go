@@ -148,6 +148,8 @@ type gatewayQuotaRetryRepository interface {
 
 type app struct {
 	responsesChatHistory chatHistoryCache
+	codexTurnStatesMu    sync.Mutex
+	codexTurnStates      map[string]codexTurnStateEntry
 	protocolProbeMu      sync.Mutex
 	protocolProbes       map[string]*protocolProbe
 	usageReporting       *analyticsapp.Service
@@ -2256,9 +2258,12 @@ func (a *app) gateway(w http.ResponseWriter, r *http.Request) {
 	}
 }
 func (a *app) upstreamRequest(ctx context.Context, p provider, path string, payload []byte) (*http.Response, error) {
-	return a.upstreamRequestWithClient(ctx, p, path, payload, a.client)
+	return a.upstreamRequestWithHeaders(ctx, p, path, payload, nil, a.client)
 }
 func (a *app) upstreamRequestWithClient(ctx context.Context, p provider, path string, payload []byte, upstreamClient *http.Client) (*http.Response, error) {
+	return a.upstreamRequestWithHeaders(ctx, p, path, payload, nil, upstreamClient)
+}
+func (a *app) upstreamRequestWithHeaders(ctx context.Context, p provider, path string, payload []byte, extraHeaders http.Header, upstreamClient *http.Client) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", upstream+path, bytes.NewReader(payload))
 	if err != nil {
 		return nil, err
@@ -2268,6 +2273,11 @@ func (a *app) upstreamRequestWithClient(ctx context.Context, p provider, path st
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	subscription.ApplyCodexClientHeaders(req.Header)
+	for name, values := range extraHeaders {
+		if len(values) > 0 {
+			req.Header.Set(name, values[0])
+		}
+	}
 	client := *upstreamClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	res, err := a.doUpstream(&client, req, p, payload, a.client.Timeout)
@@ -2316,12 +2326,22 @@ func (a *app) responses(w http.ResponseWriter, r *http.Request, p provider) {
 		normalized, _ := json.Marshal([]any{map[string]any{"role": "user", "content": []any{map[string]string{"type": "input_text", "text": inputText}}}})
 		q["input"] = normalized
 	}
+	var promptCacheKey string
+	if len(q["prompt_cache_key"]) > 0 {
+		_ = json.Unmarshal(q["prompt_cache_key"], &promptCacheKey)
+	}
 	raw, err = json.Marshal(q)
 	if err != nil {
 		fail(w, 400, errorcode.InvalidRequest)
 		return
 	}
-	res, err := a.upstreamRequest(r.Context(), p, "/responses", raw)
+	var digestPrefix string
+	if promptCacheKey == "" && sanitizeCodexHeaderValue(r.Header.Get("session_id"), 512) == "" && sanitizeCodexHeaderValue(r.Header.Get("conversation_id"), 512) == "" {
+		digestPrefix = buildCodexDigestPrefix(raw)
+	}
+	extraHeaders := make(http.Header)
+	sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), extraHeaders, r, p, promptCacheKey, digestPrefix)
+	res, err := a.upstreamRequestWithHeaders(r.Context(), p, "/responses", raw, extraHeaders, a.client)
 	if err != nil {
 		fail(w, 502, errorcode.UpstreamError)
 		return
@@ -2336,6 +2356,7 @@ func (a *app) responses(w http.ResponseWriter, r *http.Request, p provider) {
 		fail(w, 502, errorcode.UpstreamError)
 		return
 	}
+	a.captureCodexTurnState(r.Context(), w, r, p, res, sessionSource, true)
 	if !clientStream {
 		completed, err := completedResponse(res.Body)
 		if err != nil {
