@@ -43,6 +43,15 @@ func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
 			logging.Printf(r.Context(), "WARN", "gateway.conversion.reasoning_effort_clamped", "provider_id=%d source_protocol=chat target_protocol=openai_responses param=reasoning_effort requested_effort=%s mapped_effort=%s", p.ID, effort, clamped)
 		}
 	}
+	var digestPrefix string
+	if q.PromptCacheKey == "" && sanitizeCodexHeaderValue(r.Header.Get("session_id"), 512) == "" && sanitizeCodexHeaderValue(r.Header.Get("conversation_id"), 512) == "" {
+		digestPrefix = buildCodexDigestPrefix(raw)
+	}
+	extraHeaders := make(http.Header)
+	sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), extraHeaders, r, p, q.PromptCacheKey, digestPrefix)
+	if q.PromptCacheKey == "" && sessionSource != "" {
+		q.PromptCacheKey = codexMappedSessionID(p, requestAPIKeyFromContext(r), sessionSource)
+	}
 	payload, err := q.CodexUpstream()
 	if err != nil {
 		crossFailure(w, r, "chat", 400, errorcode.UnsupportedConversion, err)
@@ -63,7 +72,7 @@ func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
 		expired = make(chan struct{})
 		timer = time.AfterFunc(timeout, func() { cancel(context.DeadlineExceeded); close(expired) })
 	}
-	res, err := a.upstreamRequestWithClient(ctx, p, "/responses", payload, &client)
+	res, err := a.upstreamRequestWithHeaders(ctx, p, "/responses", payload, extraHeaders, &client)
 	if timer != nil && !timer.Stop() {
 		<-expired
 		if res != nil {
@@ -84,6 +93,7 @@ func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
 		fail(w, upstreamStatus(res.StatusCode), upstreamCode(res.StatusCode))
 		return
 	}
+	a.captureCodexTurnState(r.Context(), w, r, p, res, sessionSource, false)
 	body, err := codexChatStream(res)
 	if err != nil {
 		crossFailure(w, r, "chat", 502, errorcode.UnsupportedUpstreamFeature, err)

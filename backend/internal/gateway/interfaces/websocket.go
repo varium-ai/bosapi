@@ -28,6 +28,7 @@ func (a *app) responsesWebSocket(w http.ResponseWriter, r *http.Request, p provi
 	}
 	target := "wss://chatgpt.com/backend-api/codex/responses"
 	headers := make(http.Header)
+	var onDial func(*http.Response)
 	if p.Type == "api_key" {
 		var err error
 		target, err = providerWebSocketEndpoint(p, "/responses")
@@ -37,11 +38,15 @@ func (a *app) responsesWebSocket(w http.ResponseWriter, r *http.Request, p provi
 		}
 		headers.Set("Authorization", "Bearer "+p.APIKey)
 	} else {
+		sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), headers, r, p, "", "")
 		headers.Set("Authorization", "Bearer "+p.AccessToken)
 		headers.Set("ChatGPT-Account-ID", p.AccountID)
 		subscription.ApplyCodexClientHeaders(headers)
+		onDial = func(res *http.Response) {
+			a.captureCodexTurnState(r.Context(), w, r, p, res, sessionSource, true)
+		}
 	}
-	a.bridgeWebSocket(w, r, target, headers)
+	a.bridgeWebSocketWithDialHook(w, r, target, headers, onDial)
 }
 
 func providerCapabilityEnabled(p provider, name string) bool {
@@ -111,13 +116,20 @@ func usageModel(value map[string]any) string {
 }
 
 func (a *app) bridgeWebSocket(w http.ResponseWriter, r *http.Request, target string, headers http.Header) {
-	upstream, _, err := websocket.Dial(r.Context(), target, &websocket.DialOptions{HTTPHeader: headers, HTTPClient: a.client})
+	a.bridgeWebSocketWithDialHook(w, r, target, headers, nil)
+}
+
+func (a *app) bridgeWebSocketWithDialHook(w http.ResponseWriter, r *http.Request, target string, headers http.Header, onDial func(*http.Response)) {
+	upstream, res, err := websocket.Dial(r.Context(), target, &websocket.DialOptions{HTTPHeader: headers, HTTPClient: a.client})
 	if err != nil {
 		logging.Printf(r.Context(), "ERROR", "gateway.websocket.upstream_dial_failed", "target=%s err=%v", target, err)
 		fail(w, 502, errorcode.UpstreamError)
 		return
 	}
 	defer upstream.CloseNow()
+	if onDial != nil {
+		onDial(res)
+	}
 	downstream, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		logging.Printf(r.Context(), "ERROR", "gateway.websocket.downstream_accept_failed", "err=%v", err)
