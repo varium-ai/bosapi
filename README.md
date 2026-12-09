@@ -1,148 +1,74 @@
 <p align="center">
-  <a href="https://bosapi.net/" title="BOS API official website">
-    <img src="assets/readme/banner.png" width="1200" alt="BOS API — Your models. One gateway. A self-hosted gateway for model access, content checks, and usage accounting.">
+  <a href="https://bosapi.net/" title="BOS API — Open-Source Self-Hosted Enterprise AI Gateway">
+    <img src="assets/readme/banner.png" width="1200" alt="BOS API — Your models. One gateway. Open-source self-hosted AI gateway for team access controls, secret redaction, and usage accounting.">
   </a>
 </p>
 
-<p align="center">
-  A self-hosted AI gateway for your team.<br>
-  Connect model services. Define access. Understand usage.
-</p>
+<h3 align="center">The open-source, self-hosted AI gateway for engineering teams and coding agents.</h3>
 
 <p align="center">
-  <code>Go + React + TypeScript</code> &nbsp; <code>Docker Compose</code> &nbsp; <code>Community edition</code>
+  Keep upstream provider keys and official OAuth subscriptions on your own server.<br>
+  Issue quota-controlled team keys, redact accidental secrets in prompts, and track real token usage with <strong>0% markup</strong>.
 </p>
-
-<p align="center">
-  <a href="https://github.com/varium-ai/bosapi"><strong>GitHub</strong></a> &nbsp;·&nbsp;
-  <a href="https://bosapi.net/"><strong>Official website</strong></a> &nbsp;·&nbsp;
-  <a href="#quick-start"><strong>Get started</strong></a> &nbsp;·&nbsp;
-  <a href="#console-preview">Console preview</a> &nbsp;·&nbsp;
-  <a href="#community-security">Security</a> &nbsp;·&nbsp;
-  <a href="#documentation">Documentation</a> &nbsp;·&nbsp;
-  <a href="#contributing">Contribute</a>
-</p>
-
-BOS API brings upstream model connections, organization permissions, API Keys,
-content checks, and usage records into one gateway and administration console.
-Deploy it in your own environment and connect the model services you use.
-Operators supply their own upstream accounts, credentials, and model credits.
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4f46e5?style=flat-square" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/backend-Go_1.26-00ADD8?style=flat-square" alt="Go 1.26">
+  <img src="https://img.shields.io/badge/console-React_+_TypeScript-3178C6?style=flat-square" alt="React + TypeScript">
+  <img src="https://img.shields.io/badge/deploy-Docker_Compose-2496ED?style=flat-square" alt="Docker Compose">
 </p>
 
-## Console preview
+<p align="center">
+  <a href="https://bosapi.net/"><strong>Website</strong></a> &nbsp;·&nbsp;
+  <a href="#quick-start"><strong>Quick start</strong></a> &nbsp;·&nbsp;
+  <a href="#coding-agents--sdk-setup"><strong>Coding agents &amp; OAuth</strong></a> &nbsp;·&nbsp;
+  <a href="#console-preview">Console preview</a> &nbsp;·&nbsp;
+  <a href="#try-free-browser-tools">Free browser tools</a> &nbsp;·&nbsp;
+  <a href="https://bosapi.net/docs/">Documentation</a> &nbsp;·&nbsp;
+  <a href="#contributing">Contribute</a>
+</p>
 
-### A shared view of your AI workspace
+---
 
-Review requests, tokens, recorded costs, resource counts, runtime health, and
-recent security events from the operations overview.
+## Why self-host BOS API?
 
-![BOS API operations overview with synthetic demonstration data](assets/readme/console-overview.jpg)
+Most engineering teams start by pasting raw OpenAI or Anthropic master keys into laptops, `.env` files, and AI coding assistants—until an unrevoked key leaks, a retry loop drains the monthly budget, or nobody can tell which tool consumed 80M tokens.
 
-<p align="center"><sub>Actual community console, captured locally with synthetic demonstration data.</sub></p>
+**BOS API** puts a lightweight Go + React control plane on your own infrastructure:
 
-<details>
-<summary><strong>Explore security events</strong> — credential findings, code markers, and request correlation</summary>
+- **Vault upstream credentials on-prem** — Store provider API keys and authorized official subscription OAuth sessions inside your server instead of handing prompts to a third-party multi-tenant SaaS proxy.
+- **Built for AI coding agents & multi-protocol routing** — Connect **Claude Code, Codex, Cursor, Cline, Gemini CLI**, and standard SDKs through OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Gemini interfaces.
+- **Scoped team keys & rolling quotas** — Organize access by team, restrict allowed models per key, and enforce QPS rate limits and periodic rolling budgets before runaway requests hit upstream billing.
+- **In-memory secret redaction & safety observations** — Redact credential-like patterns in supported user-input fields before forwarding upstream, observe output code markers and tool authorizations, and review bounded, redacted evidence by Request ID.
+- **Zero token markup** — Bring your own upstream accounts and model credits. BOS API never resells tokens or adds percentage proxy fees.
 
-Inspect rule names, request IDs, actions, and source metadata. Event details
-provide bounded, redacted evidence for administrator review.
-
-![BOS API security events with synthetic demonstration data](assets/readme/security-events.jpg)
-
-<p align="center"><sub>Example observations only. A rule match does not establish malicious execution or disclosure.</sub></p>
-
-</details>
-
-## Built for shared model access
-
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <strong>Connect your stack</strong>
-      <p>Manage upstream channels, credentials, and model access behind a self-hosted gateway. Use supported OpenAI, Anthropic, and Gemini protocol interfaces.</p>
-    </td>
-    <td width="33%" valign="top">
-      <strong>Define team boundaries</strong>
-      <p>Assign models and channels by organization. Issue API Keys with access policies, quotas, rate limits, and separate inspection controls.</p>
-    </td>
-    <td width="33%" valign="top">
-      <strong>See how AI is used</strong>
-      <p>Review token categories, cache usage, recorded costs, request diagnostics, and security events in one administration console.</p>
-    </td>
-  </tr>
-</table>
-
-Protocol support includes OpenAI Chat Completions and Responses, Anthropic
-Messages, and Gemini interfaces. Available models and conversion behavior depend
-on the configured upstream channel and its capabilities.
-
-ChatGPT/Codex OAuth channels support a bounded Chat Completions bridge for text,
-images, and function tools. Use Responses for full Codex capabilities; see the
-[subscription account guide](backend/docs/subscription-accounts.md).
-
-**Community capacity: 2 organizations and 10 API Keys per installation.**
-
-<details>
-<summary>Capacity rules and included capabilities</summary>
-
-| Area                | Community capabilities                                                                                           |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Administration      | MFA, login lockout, role-based access, and organization isolation                                                |
-| Upstream access     | Shared channels, model assignments, API credentials, and supported subscription flows                            |
-| API Keys            | Creation, import, duplication, rotation, model policies, quotas, and rate limits                                 |
-| Observability       | Usage and cost records, request diagnostics, runtime health, and security events                                 |
-| Built-in inspection | Fixed credential checks, current-input redaction, output code-marker observations, and tool authorization checks |
-| Deployment          | Source-built Docker Compose, optional HTTPS, monitoring, and manual upgrades                                     |
-
-The initial organization and disabled resources count toward capacity. Removing
-an organization disables it and keeps its slot; deleting an API Key releases its
-slot. Rotating a Key does not consume another slot. Imports and batch creation
-reject the entire batch if it would exceed capacity. Creation requests over
-either limit return HTTP 409. Reaching capacity does not delete existing data.
-
-Private channels, configurable automatic-routing and aggregate-model rules,
-custom security rules, security event Webhooks, usage report jobs and delivery,
-online system updates,
-and blue/green or HA deployment controllers are excluded. Authentication
-notification delivery remains available.
-
-</details>
+---
 
 ## Quick start
 
-### 1. Start your instance
+Run BOS API on **any Linux or macOS host** with Docker Engine (or Docker Desktop), Compose v2, Buildx, Bash, OpenSSL, and `curl`.
 
-Use a new instance with Docker Engine, Compose v2, Buildx, Bash, OpenSSL, and
-curl. From the root of your source checkout, run:
+### 1. Launch with Docker Compose
 
 ```bash
 git clone https://github.com/varium-ai/bosapi.git
 cd bosapi
-./deploy/stack.sh up --source
+./install.sh
 ./deploy/stack.sh status
 curl --fail --silent --show-error http://127.0.0.1:18080/health/ready
 ```
 
-The first run builds the frontend and Go backend, starts MySQL and Redis,
-applies migrations, and creates the initial administrator. The Go application
-serves the frontend by default.
+The first run builds the Go backend and React administration console from source, starts MySQL 8.4 and Redis 7.4, applies database migrations, and creates the initial administrator account.
 
-### 2. Configure your workspace
+> **Deploying on a remote Linux server?** Keep the default loopback bind and open the console securely over an SSH tunnel (`ssh -L 18080:127.0.0.1:18080 user@your-server`), or put BOS API behind HTTPS using the [deployment guide](deploy/README.md) (which also includes an optional host Docker setup helper for fresh Ubuntu 26.04 machines).
 
-Open **http://127.0.0.1:18080/login** on the deployment host. Retrieve the initial
-administrator credentials privately from `deploy/stack.env` and complete MFA
-enrollment. This generated file has mode `600` and must not be committed or
-shared.
+### 2. Connect an upstream channel & issue a team key
 
-Add an upstream channel, assign its models to an organization, and create a
-gateway API Key. A healthy gateway still needs a configured model service and
-upstream credits before it can answer model requests.
+1. Open **http://127.0.0.1:18080/login** (`deploy/stack.env` holds the generated initial administrator credentials with `0600` permissions—keep it private) and complete MFA enrollment.
+2. Add an upstream provider channel using an **API key** or a supported **official subscription (OAuth)** flow, then assign models to your organization.
+3. Issue a scoped gateway API Key for your application or coding tool.
 
-### 3. Make a request
-
-Replace the example Key and model ID with values from your instance:
+### 3. Verify with `curl`
 
 ```bash
 export BOS_GATEWAY_KEY="YOUR_GATEWAY_API_KEY"
@@ -158,120 +84,156 @@ curl --fail-with-body "http://127.0.0.1:18080/v1/chat/completions" \
   }'
 ```
 
-For remote administration, keep the default loopback bind and use an SSH tunnel:
+---
+
+## Coding agents & SDK setup
+
+Point your daily AI coding assistants and existing SDKs at your self-hosted BOS API instance without rewriting application logic. Available models and protocol conversion depend on the configured upstream channel.
+
+### Claude Code (Anthropic Messages interface)
+
+Claude Code connects to the gateway root (without `/v1`):
 
 ```bash
-ssh -L 18080:127.0.0.1:18080 deploy-user@server.example.com
+export ANTHROPIC_BASE_URL="http://127.0.0.1:18080"
+export ANTHROPIC_AUTH_TOKEN="$BOS_GATEWAY_KEY"
+claude
 ```
 
-For public HTTPS, monitoring, and alternative frontend delivery, follow the
-[deployment guide](deploy/README.md). The example host and username are
-placeholders. The bundled Docker installer supports Ubuntu 26.04; configure
-Docker separately on other operating systems.
+### Codex, Cursor & OpenAI SDKs (Responses & Chat Completions)
 
-## Community security
+Standard OpenAI-compatible clients use the `/v1` base URL. For ChatGPT / Codex official OAuth channels, use the **Responses** interface for full Codex capabilities (a bounded Chat Completions bridge is also available for text, images, and function tools; see the [official subscription account guide](backend/docs/subscription-accounts.md)):
 
-Built-in inspection runs locally and retains fixed credential checks, redaction
-of the current user input, model-output code markers, and tool authorization
-checks. Administrators can review events and redacted evidence within their
-permitted organization scope.
+```bash
+export OPENAI_BASE_URL="http://127.0.0.1:18080/v1"
+export OPENAI_API_KEY="$BOS_GATEWAY_KEY"
+```
 
-| Control                  | Behavior                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------- |
-| Request inspection       | Checks supported current-user-input fields and redacts credential-like values before upstream forwarding |
-| Response and tool checks | Observes supported output code markers and checks tool content and declared tool authorization           |
-| Inspection controls      | Separate upstream and downstream controls per API Key; the default global tool mode is `observe`         |
-| Evidence handling        | At most eight evidence items per event, redacted at queue and read boundaries, expiring after seven days |
+---
 
-Upstream credential redaction still applies in observe mode when upstream
-inspection is enabled. Event metadata has a separate lifecycle, and events are
-queued for best-effort local persistence. Raw tool arguments and results are not
-stored as event payloads.
+## Console preview
 
-The proprietary injection signatures, obfuscation matching, and targeted encoded
-fragment detection are excluded. The public advanced-detector interface uses a
-no-op implementation. This community profile does not provide complete
-bidirectional credential leak prevention or model-based security analysis.
+### Unified operations, token accounting & runtime health
 
-## Configuration and operation
+Track request volume, input/output/cached token breakdowns, recorded costs, HTTP error rates, and recent security observations from one workspace overview.
 
-Run `./deploy/stack.sh init` before startup when you need to edit configuration.
-Use the [environment example](deploy/stack.env.example) as a reference. Keep the
-generated database passwords, JWT signing key, and encryption key across updates.
+![BOS API operations overview with synthetic demonstration data](assets/readme/console-overview.jpg)
+
+<p align="center"><sub>Actual community console captured locally with synthetic demonstration data.</sub></p>
 
 <details>
-<summary>Environment settings and optional services</summary>
+<summary><strong>View security event investigation</strong> — credential checks, output code markers, and Request ID correlation</summary>
 
-| Setting                              | Purpose                                                           |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| `BOSAPI_PORT`                        | Loopback HTTP port; default `18080`                               |
-| `BOS_PRIMARY_DOMAIN`                 | Your public HTTPS gateway URL, when configured                    |
-| `BOS_WEB_DELIVERY`                   | Frontend delivery; `go` by default, with optional `nginx` hosting |
-| `BOS_ALLOWED_UPSTREAM_HOSTS`         | Explicit exceptions for trusted upstream hosts                    |
-| `BOS_ENFORCE_ADMIN_MFA`              | Administrator MFA enforcement; enabled unless explicitly disabled |
-| `BOS_USAGE_REPORTING_FORCE_DISABLED` | Set to `true` to prevent optional installation reporting          |
+<br>
 
-Gemini and Antigravity subscription sign-in and token refresh require an
-operator-supplied OAuth client authorized for the corresponding upstream service.
-Configure both `BOS_GEMINI_OAUTH_CLIENT_ID` and `BOS_GEMINI_OAUTH_CLIENT_SECRET`,
-or the matching `BOS_ANTIGRAVITY_OAUTH_CLIENT_ID` and
-`BOS_ANTIGRAVITY_OAUTH_CLIENT_SECRET`, before using that subscription flow.
-Missing or incomplete client configuration is rejected before a network request.
+Inspect matched rule identifiers, Request IDs, policy outcomes, and source metadata. Event records store bounded, redacted evidence for administrator review without persisting raw tool arguments.
 
-Installation telemetry is enabled on first startup when no saved choice exists.
-Saved opt-outs survive restarts. Settings includes its controls and payload
-preview; the fixed receiver is documented in
-[`usage_reporting.json`](backend/internal/gateway/application/usage_reporting.json).
-Only random deployment identifiers, build version, platform and daily running
-heartbeats are sent; business logs, user content and credentials are excluded.
-Set `BOS_USAGE_REPORTING_FORCE_DISABLED=true` before first startup to prevent
-initialization and sending, or disable telemetry in Settings. Missing or invalid
-receiver/storage configuration prevents sending. Telemetry is separate from
-excluded usage report jobs.
+![BOS API security events with synthetic demonstration data](assets/readme/security-events.jpg)
 
-No GeoLite2 database is bundled. IP activity remains available without location
-enrichment. An operator may mount a separately licensed `.mmdb.gz` database and
-set `BOS_GEOIP_DB` to its container path.
+<p align="center"><sub>Example observations with synthetic payloads. A rule match records an observation for review and does not by itself establish malicious execution.</sub></p>
 
 </details>
 
+---
+
+## Try free browser tools
+
+Want to test gateway commands, inspect prompt payloads, or model token budgets before spinning up Docker? These standalone utilities run **100% locally in your browser** with no account required:
+
+| Free Browser Tool | What It Does |
+| --- | --- |
+| [**Prompt Injection & Secret Scanner**](https://bosapi.net/tools/prompt-security-scanner/) | Scan prompts offline in your browser for instruction overrides, bounded Base64/Hex/URL/Unicode payloads, and accidental credential leaks. |
+| [**OpenAI-Compatible cURL Generator**](https://bosapi.net/tools/request-builder/) | Generate POSIX-safe `/v1/chat/completions` terminal verification commands locally without pasting live API keys. |
+| [**LLM Cost & Proxy Markup Calculator**](https://bosapi.net/tools/llm-cost-calculator/) | Estimate monthly team input/output token spend and compare percentage-markup proxies against zero-markup self-hosting. |
+
+---
+
+## Built-in security & edition scope
+
+### In-memory inspection controls
+
+Built-in community inspection runs locally inside your gateway container with zero external security API calls:
+
+| Control | Community Behavior |
+| --- | --- |
+| **Inbound credential redaction** | Inspects supported current-user-input fields and redacts credential-like values in memory before forwarding upstream (including in `observe` mode when upstream inspection is enabled). |
+| **Output & tool checks** | Observes supported model-output code markers and checks tool content and declared tool authorization. |
+| **Per-key policy toggles** | Independent upstream and downstream inspection controls per API Key; default global tool mode is `observe`. |
+| **Bounded redacted evidence** | Stores at most 8 redacted evidence items per event (expiring after 7 days) and never stores raw tool parameters or results. |
+
+### Community edition capacity
+
+This open-source repository builds the **BOS API Community Edition**, supporting **up to 2 organizations and 10 API Keys per installation**—designed for individual developers, homelabs, and small engineering squads.
+
 <details>
-<summary>Updates, backups, and database scope</summary>
+<summary><strong>Included capabilities, capacity semantics, and edition boundaries</strong></summary>
 
-Back up MySQL, encrypted gateway data, and `deploy/stack.env` before updating.
-Select a reviewed community version, then run `./deploy/stack.sh up --source`.
-The `up` command does not fetch Git; it preserves credentials and applies pending
-migrations. The `down` command stops services without deleting named volumes.
+<br>
 
-This community snapshot has a separate initial schema and is intended for a new
-database. Do not point it at an existing commercial installation: migration
-checksums differ. Cross-edition migration needs a separately reviewed plan.
+| Area | Included in Community Edition |
+| --- | --- |
+| **Administration** | MFA enforcement, login lockout, role-based access control, and organization isolation |
+| **Upstream channels** | Shared provider channels, model assignments, API-key credentials, and supported official OAuth subscription flows |
+| **Gateway API Keys** | Creation, import, duplication, rotation, model allowlists, periodic quotas, and QPS rate limits |
+| **Observability** | Token and cost accounting, request diagnostics, runtime health checks, and local security events |
+| **Deployment** | Source-built Docker Compose stack, optional HTTPS (`compose.https.yml` / Caddy / Nginx), and manual upgrades |
+
+- **Capacity accounting:** The initial organization and disabled resources count toward capacity. Deleting an API Key releases its slot, and rotating an existing Key does not consume an extra slot. Removing an organization disables it while retaining its slot. Batch imports exceeding capacity return `HTTP 409` without deleting existing data.
+- **Edition boundary:** Commercial capabilities—such as organization-private channels, configurable automatic routing rules, proprietary injection/obfuscation detectors, custom security rules and event Webhooks, scheduled usage report jobs, online image updaters, and blue/green HA controllers—are not part of this community source tree. Full technical details are documented in [`COMMUNITY_SCOPE.md`](COMMUNITY_SCOPE.md).
 
 </details>
+
+---
+
+## Configuration & operations
+
+Run `./deploy/stack.sh init` before startup if you want to customize [`deploy/stack.env.example`](deploy/stack.env.example) ahead of first boot. Preserve your generated database passwords, JWT signing secret, and encryption key across upgrades.
+
+<details>
+<summary><strong>Common environment variables, OAuth client setup &amp; telemetry opt-out</strong></summary>
+
+<br>
+
+| Variable | Purpose |
+| --- | --- |
+| `BOSAPI_PORT` | Loopback HTTP port (default: `18080`) |
+| `BOS_PRIMARY_DOMAIN` | Public HTTPS gateway origin when running behind a reverse proxy |
+| `BOS_WEB_DELIVERY` | Frontend serving mode: `go` (default single binary delivery) or `nginx` |
+| `BOS_ALLOWED_UPSTREAM_HOSTS` | Explicit allowlist exceptions for trusted private upstream model hosts |
+| `BOS_ENFORCE_ADMIN_MFA` | Enforces administrator MFA enrollment (enabled by default) |
+| `BOS_USAGE_REPORTING_FORCE_DISABLED` | Set to `true` to completely disable installation heartbeat telemetry |
+
+- **Google / Antigravity OAuth clients:** Using Gemini CLI / Code Assist or Antigravity subscription OAuth sign-in requires configuring your own authorized OAuth client credentials (`BOS_GEMINI_OAUTH_CLIENT_ID` + `BOS_GEMINI_OAUTH_CLIENT_SECRET`, or `BOS_ANTIGRAVITY_OAUTH_CLIENT_ID` + `BOS_ANTIGRAVITY_OAUTH_CLIENT_SECRET`).
+- **Transparent installation telemetry:** Anonymous installation heartbeats (random deployment UUID, build version, OS/arch) are enabled on first startup if no preference is saved, and never include prompts, business logs, or credentials. You can opt out permanently in **Settings** or set `BOS_USAGE_REPORTING_FORCE_DISABLED=true` before first startup (payload schema: [`usage_reporting.json`](backend/internal/gateway/application/usage_reporting.json)).
+- **Optional GeoIP:** No GeoLite2 database is bundled; mount your own licensed `.mmdb.gz` and set `BOS_GEOIP_DB` if IP location enrichment is desired.
+- **Upgrades & backups:** Back up MySQL, encrypted gateway data, and `deploy/stack.env` before running `./deploy/stack.sh up --source` on a reviewed version. `./deploy/stack.sh down` stops containers while preserving named data volumes. The community database schema targets fresh installations and is separate from commercial deployment schemas.
+
+</details>
+
+---
 
 ## Documentation
 
-| Topic                           | Guide                                                                                           |
-| ------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Product and official guides     | [BOS API website](https://bosapi.net/) · [Official documentation](https://bosapi.net/docs/)     |
-| Community scope and capacity    | [Included and excluded capabilities](COMMUNITY_SCOPE.md)                                        |
-| Self-hosted deployment          | [Deployment guide](deploy/README.md) · [Environment reference](deploy/stack.env.example)        |
-| Backend development             | [Go backend](backend/README.md)                                                                 |
-| Frontend development            | [React console](frontend/README.md)                                                             |
-| Contributions                   | [Contributing guide](CONTRIBUTING.md)                                                           |
-| Vulnerability reporting         | [Security policy](SECURITY.md)                                                                  |
-| Source and dependency licensing | [Source and dependency licenses](LICENSING.md) · [Third-party notices](THIRD_PARTY_NOTICES.txt) |
+| Resource | Link |
+| --- | --- |
+| **Official website & guides** | [bosapi.net](https://bosapi.net/) · [Documentation hub](https://bosapi.net/docs/) |
+| **Architecture & use-case guides** | [Coding Agent Gateway](https://bosapi.net/use-cases/coding-agents/) · [Enterprise AI Security](https://bosapi.net/solutions/enterprise-ai-security/) · [Two-Way LLM Guardrails](https://bosapi.net/features/llm-guardrails/) |
+| **Official subscription OAuth** | [Subscription account guide](backend/docs/subscription-accounts.md) · [Online OAuth docs](https://bosapi.net/docs/subscription-accounts/) |
+| **Community scope & limits** | [`COMMUNITY_SCOPE.md`](COMMUNITY_SCOPE.md) |
+| **Deployment & environment** | [`deploy/README.md`](deploy/README.md) · [`deploy/stack.env.example`](deploy/stack.env.example) |
+| **Source development** | [Go backend](backend/README.md) · [React console](frontend/README.md) |
+| **Security & licensing** | [`SECURITY.md`](SECURITY.md) · [`LICENSING.md`](LICENSING.md) · [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) |
 
-The running console also includes Help & documentation. Official product guides
-may describe additional capabilities; the community scope is defined above.
+---
 
-## Development
+## Development & verification
 
-The backend uses **Go 1.26**. The frontend uses **Node.js 22** and **pnpm 9.15.9**.
-See the [contributing guide](CONTRIBUTING.md) for the development workflow.
+The backend targets **Go 1.26** and the web console targets **Node.js 22** with **pnpm 9.15.9**.
 
 <details>
-<summary>Checks and local builds</summary>
+<summary><strong>Local build and repository hygiene checks</strong></summary>
+
+<br>
 
 ```bash
 cd frontend
@@ -289,27 +251,15 @@ node tools/check_repository_language.cjs
 python3 tools/check_community_source.py
 ```
 
-Tests requiring MySQL, Redis, or live upstream access need explicit test
-configuration. Developer documentation, comments, and diagnostics use English;
-product UI localization and Unicode/security test fixtures are retained.
-
 </details>
 
-## Contributing
+## Contributing & license
 
-For a change request, describe the problem, expected behavior, and how you
-verified the result. Keep patches focused and pair behavior changes with updated
-documentation. Contributions and translations follow
-[CONTRIBUTING.md](CONTRIBUTING.md). Handle sensitive reports through
-[SECURITY.md](SECURITY.md).
+Contributions, bug reports, and documentation improvements are welcome—please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request, and report security vulnerabilities privately via [`SECURITY.md`](SECURITY.md).
 
-### License
-
-BOS API's original source code is licensed under the [MIT License](LICENSE).
-Third-party dependencies and product marks retain their own terms; see
-[licensing notes](LICENSING.md) and [third-party notices](THIRD_PARTY_NOTICES.txt).
+BOS API's original source code is released under the [MIT License](LICENSE). Third-party dependencies and product marks remain subject to their respective licenses; see [`LICENSING.md`](LICENSING.md) and [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).
 
 <p align="center">
   <a href="https://bosapi.net/"><strong>BOS API</strong></a><br>
-  <sub>Your models. One gateway. On your infrastructure.</sub>
+  <sub>Your models. One gateway. Self-hosted on your infrastructure.</sub>
 </p>
