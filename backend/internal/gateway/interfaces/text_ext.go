@@ -107,8 +107,12 @@ func (a *app) compact(w http.ResponseWriter, r *http.Request, p provider) {
 		_ = json.Unmarshal(request["prompt_cache_key"], &promptCacheKey)
 	}
 	payload, _ := json.Marshal(request)
+	var digestPrefix string
+	if promptCacheKey == "" && sanitizeCodexHeaderValue(r.Header.Get("session_id"), 512) == "" && sanitizeCodexHeaderValue(r.Header.Get("conversation_id"), 512) == "" {
+		digestPrefix = buildCodexDigestPrefix(payload)
+	}
 	extraHeaders := make(http.Header)
-	sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), extraHeaders, r, p, promptCacheKey, "")
+	sessionSource := a.prepareCodexUpstreamHeaders(r.Context(), extraHeaders, r, p, promptCacheKey, digestPrefix)
 	res, err := a.upstreamRequestWithHeaders(r.Context(), p, "/responses", payload, extraHeaders, a.client)
 	if err != nil {
 		fail(w, 502, errorcode.UpstreamError)

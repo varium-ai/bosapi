@@ -6,14 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/redis/go-redis/v9"
 )
 
 const (
@@ -23,6 +20,8 @@ const (
 	codexTurnStateTTL            = 30 * time.Minute
 	codexTurnStateMaxBytes       = 4096
 	codexTurnStateMaxLocal       = 4096
+	codexTurnStateRedisReadWait  = 150 * time.Millisecond
+	codexTurnStateRedisWriteWait = 300 * time.Millisecond
 	codexTurnStateKeyPrefix      = "bos:gateway:codex-turn-state:v1:"
 )
 
@@ -46,6 +45,12 @@ func sanitizeCodexHeaderValue(raw string, maxLen int) string {
 }
 
 func canonicalCodexDigestJSON(raw json.RawMessage) string {
+	var parsed any
+	if json.Unmarshal(raw, &parsed) == nil {
+		if normalized, err := json.Marshal(parsed); err == nil {
+			return string(normalized)
+		}
+	}
 	var compacted bytes.Buffer
 	if json.Compact(&compacted, raw) == nil {
 		return compacted.String()
@@ -180,23 +185,16 @@ func (a *app) loadCodexTurnState(ctx context.Context, key apiKey, sessionSource 
 	}
 	storageKey := codexTurnStateStorageKey(key, sessionSource)
 	if a.redisClient != nil {
-		opCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+		opCtx, cancel := context.WithTimeout(ctx, codexTurnStateRedisReadWait)
 		raw, err := a.redisClient.Get(opCtx, storageKey).Bytes()
 		cancel()
-		if err == nil {
-			if len(raw) == 0 {
-				return codexTurnStateEntry{}, false
-			}
+		if err == nil && len(raw) > 0 {
 			var entry codexTurnStateEntry
-			if json.Unmarshal(raw, &entry) != nil || entry.TurnState == "" {
-				return codexTurnStateEntry{}, false
+			if json.Unmarshal(raw, &entry) == nil && entry.TurnState != "" {
+				return entry, true
 			}
-			return entry, true
 		}
-		if errors.Is(err, redis.Nil) {
-			return codexTurnStateEntry{}, false
-		}
-		// Redis unavailable: fall back to local memory store.
+		// Redis miss or outage: fall back to the local in-memory store.
 	}
 
 	now := time.Now()
@@ -216,31 +214,21 @@ func (a *app) loadCodexTurnState(ctx context.Context, key apiKey, sessionSource 
 	return entry, entry.TurnState != ""
 }
 
-func (a *app) saveCodexTurnState(ctx context.Context, key apiKey, p provider, sessionSource, turnState string) {
+func (a *app) saveCodexTurnState(_ context.Context, key apiKey, p provider, sessionSource, turnState string) {
 	if a == nil || sessionSource == "" || turnState == "" || (key.ID <= 0 && key.Hash == "") {
 		return
 	}
 	storageKey := codexTurnStateStorageKey(key, sessionSource)
+	now := time.Now()
 	entry := codexTurnStateEntry{
 		TurnState:  turnState,
 		ProviderID: p.ID,
-		ExpiresAt:  time.Now().Add(codexTurnStateTTL),
-	}
-	if a.redisClient != nil {
-		if raw, err := json.Marshal(entry); err == nil {
-			opCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-			err = a.redisClient.Set(opCtx, storageKey, raw, codexTurnStateTTL).Err()
-			cancel()
-			if err == nil {
-				return
-			}
-		}
-		// Redis unavailable: fall back to local memory store.
+		ExpiresAt:  now.Add(codexTurnStateTTL),
 	}
 
-	now := time.Now()
+	// Always update the local store synchronously so fallback reads never miss
+	// and response streaming never blocks on Redis latency.
 	a.codexTurnStatesMu.Lock()
-	defer a.codexTurnStatesMu.Unlock()
 	if a.codexTurnStates == nil {
 		a.codexTurnStates = make(map[string]codexTurnStateEntry)
 	}
@@ -255,6 +243,17 @@ func (a *app) saveCodexTurnState(ctx context.Context, key apiKey, p provider, se
 		}
 	}
 	a.codexTurnStates[storageKey] = entry
+	a.codexTurnStatesMu.Unlock()
+
+	if redisClient := a.redisClient; redisClient != nil {
+		if raw, err := json.Marshal(entry); err == nil {
+			go func() {
+				opCtx, cancel := context.WithTimeout(context.Background(), codexTurnStateRedisWriteWait)
+				defer cancel()
+				_ = redisClient.Set(opCtx, storageKey, raw, codexTurnStateTTL).Err()
+			}()
+		}
+	}
 }
 
 // prepareCodexUpstreamHeaders populates allowlisted Codex shard-affinity headers
@@ -273,25 +272,27 @@ func (a *app) prepareCodexUpstreamHeaders(ctx context.Context, dst http.Header, 
 	if r != nil {
 		clientTurnState = sanitizeCodexHeaderValue(r.Header.Get(codexTurnStateHeader), codexTurnStateMaxBytes)
 	}
-	stored, hasStored := a.loadCodexTurnState(ctx, key, sessionSource)
 
 	if clientTurnState != "" {
 		envProviderID, unwrapped, isWrapped := unwrapCodexTurnState(clientTurnState)
 		if isWrapped {
+			// Provider scope is embedded in the envelope: validate statelessly without
+			// blocking the request hot path on a Redis GET.
 			if unwrapped == "" || (p.ID > 0 && envProviderID != p.ID) {
 				return sessionSource
 			}
-			clientTurnState = unwrapped
+			dst.Set(codexTurnStateHeader, unwrapped)
+			return sessionSource
 		}
-		// Drop stale turn-state whenever this session was last bound to a different upstream account.
-		if hasStored && stored.ProviderID > 0 && p.ID > 0 && stored.ProviderID != p.ID {
+		// Unwrapped external turn-state: check stored provider binding to drop stale tokens on failover.
+		if stored, hasStored := a.loadCodexTurnState(ctx, key, sessionSource); hasStored && stored.ProviderID > 0 && p.ID > 0 && stored.ProviderID != p.ID {
 			return sessionSource
 		}
 		dst.Set(codexTurnStateHeader, clientTurnState)
 		return sessionSource
 	}
 
-	if hasStored && stored.TurnState != "" && (stored.ProviderID == p.ID || stored.ProviderID == 0 || p.ID == 0) {
+	if stored, hasStored := a.loadCodexTurnState(ctx, key, sessionSource); hasStored && stored.TurnState != "" && (stored.ProviderID == p.ID || stored.ProviderID == 0 || p.ID == 0) {
 		dst.Set(codexTurnStateHeader, stored.TurnState)
 	}
 	return sessionSource

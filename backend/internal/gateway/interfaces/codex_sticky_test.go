@@ -374,4 +374,67 @@ func TestCodexStickyFallsBackToLocalStoreOnRedisFailure(t *testing.T) {
 	if !ok || entry.TurnState != "ts-local-fallback" || entry.ProviderID != p.ID {
 		t.Fatalf("expected local store fallback when Redis fails, got ok=%v entry=%+v", ok, entry)
 	}
+
+	// Wrapped client turn-state must validate statelessly without waiting on Redis.
+	r := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	r = r.WithContext(context.WithValue(r.Context(), gatewayAPIKeyRequestKey{}, key))
+	r.Header.Set("session_id", "redis-down")
+	r.Header.Set(codexTurnStateHeader, wrapCodexTurnState(p.ID, "ts-fast-path"))
+	dst := make(http.Header)
+	start := time.Now()
+	a.prepareCodexUpstreamHeaders(ctx, dst, r, p, "", "")
+	if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
+		t.Fatalf("wrapped turn-state should skip Redis GET, took %v", elapsed)
+	}
+	if got := dst.Get(codexTurnStateHeader); got != "ts-fast-path" {
+		t.Fatalf("expected unwrapped fast-path turn-state, got %q", got)
+	}
+}
+
+func TestCodexCompactUsesDigestPrefixFallback(t *testing.T) {
+	a, key1, _ := codexStickyTestApp(t)
+	var seenHeaders []http.Header
+	call := 0
+	a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		call++
+		seenHeaders = append(seenHeaders, r.Header.Clone())
+		hdr := http.Header{
+			"Content-Type":       {"text/event-stream"},
+			codexTurnStateHeader: {"ts-before-compact"},
+		}
+		stream := codexMetadataStream
+		if call == 2 {
+			stream = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_cmp\",\"output\":[{\"type\":\"compaction\",\"encrypted_content\":\"enc\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":2}}}\n\n"
+		}
+		return &http.Response{
+			StatusCode: 200,
+			Header:     hdr,
+			Body:       io.NopCloser(strings.NewReader(stream)),
+		}, nil
+	})}
+
+	// Turn 1: /v1/responses without explicit session headers stores turn-state under digest prefix.
+	r1 := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"model":"alias","instructions":"sys","input":[{"role":"user","content":"start"}],"stream":true}`))
+	r1.Header.Set("Authorization", "Bearer "+key1)
+	w1 := httptest.NewRecorder()
+	a.routes().ServeHTTP(w1, r1)
+	if w1.Code != 200 {
+		t.Fatalf("responses status=%d body=%s", w1.Code, w1.Body.String())
+	}
+
+	// Turn 2: /v1/responses/compact without explicit session headers reuses same session_id and turn-state.
+	r2 := httptest.NewRequest(http.MethodPost, "/v1/responses/compact", strings.NewReader(`{"model":"alias","instructions":"sys","input":[{"role":"user","content":"start"},{"role":"assistant","content":"reply"}]}`))
+	r2.Header.Set("Authorization", "Bearer "+key1)
+	w2 := httptest.NewRecorder()
+	a.routes().ServeHTTP(w2, r2)
+	if w2.Code != 200 {
+		t.Fatalf("compact status=%d body=%s", w2.Code, w2.Body.String())
+	}
+
+	if seenHeaders[0].Get("session_id") == "" || seenHeaders[0].Get("session_id") != seenHeaders[1].Get("session_id") {
+		t.Fatalf("compact must reuse digest session_id: %q vs %q", seenHeaders[0].Get("session_id"), seenHeaders[1].Get("session_id"))
+	}
+	if got := seenHeaders[1].Get(codexTurnStateHeader); got != "ts-before-compact" {
+		t.Fatalf("compact expected restored turn-state ts-before-compact, got %q", got)
+	}
 }
