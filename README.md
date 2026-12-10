@@ -12,20 +12,29 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/varium-ai/bosapi/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/varium-ai/bosapi/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
+  <a href="https://github.com/varium-ai/bosapi/stargazers"><img src="https://img.shields.io/github/stars/varium-ai/bosapi?style=flat-square&logo=github&color=111827" alt="GitHub Stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4f46e5?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/backend-Go_1.26-00ADD8?style=flat-square" alt="Go 1.26">
   <img src="https://img.shields.io/badge/console-React_+_TypeScript-3178C6?style=flat-square" alt="React + TypeScript">
   <img src="https://img.shields.io/badge/deploy-Docker_Compose-2496ED?style=flat-square" alt="Docker Compose">
+  <a href="https://pypi.org/project/bosapi/"><img src="https://img.shields.io/pypi/v/bosapi?style=flat-square&logo=pypi&logoColor=white&color=3775A9" alt="PyPI Package"></a>
 </p>
 
 <p align="center">
+  <strong>English</strong> &nbsp;·&nbsp;
+  <a href="README.zh.md"><strong>Simplified Chinese (ZH-CN)</strong></a> &nbsp;·&nbsp;
   <a href="https://bosapi.net/"><strong>Website</strong></a> &nbsp;·&nbsp;
+  <a href="https://bosapi.net/docs/"><strong>Docs</strong></a>
+</p>
+
+<p align="center">
+  <a href="#how-bos-api-compares">Why BOS API</a> &nbsp;·&nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp;·&nbsp;
   <a href="#coding-agents--sdk-setup"><strong>Coding agents &amp; OAuth</strong></a> &nbsp;·&nbsp;
   <a href="#console-preview">Console preview</a> &nbsp;·&nbsp;
   <a href="#try-free-browser-tools">Free browser tools</a> &nbsp;·&nbsp;
-  <a href="https://bosapi.net/docs/">Documentation</a> &nbsp;·&nbsp;
-  <a href="#contributing">Contribute</a>
+  <a href="#contributing--license">Contribute</a>
 </p>
 
 ---
@@ -40,7 +49,26 @@ Most engineering teams start by pasting raw OpenAI or Anthropic master keys into
 - **Built for AI coding agents & multi-protocol routing** — Connect **Claude Code, Codex, Cursor, Cline, Gemini CLI**, and standard SDKs through OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, and Gemini interfaces.
 - **Scoped team keys & rolling quotas** — Organize access by team, restrict allowed models per key, and enforce QPS rate limits and periodic rolling budgets before runaway requests hit upstream billing.
 - **In-memory secret redaction & safety observations** — Redact credential-like patterns in supported user-input fields before forwarding upstream, observe output code markers and tool authorizations, and review bounded, redacted evidence by Request ID.
-- **Zero token markup** — Bring your own upstream accounts and model credits. BOS API never resells tokens or adds percentage proxy fees.
+- **Zero token markup & localized operations console** — Bring your own upstream accounts and model credits with 0% proxy fees, managed through a built-in MFA/RBAC console localized in **English, Simplified Chinese, Japanese, German, and Spanish**.
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=RXKb4b65WiE" title="Watch the 60fps BOS API overview on YouTube">
+    <img src="assets/readme/demo-overview.gif" width="880" alt="BOS API motion overview: scoped coding-agent team quotas, two-step Docker Compose setup, and in-memory inbound credential redaction">
+  </a>
+  <br>
+  <sub>Illustrative workflow overview &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=RXKb4b65WiE">Watch full HD walkthrough on YouTube →</a></sub>
+</p>
+
+### How BOS API compares
+
+| Capability | BOS API (Community OSS) | Python LLM Proxies *(e.g. LiteLLM)* | Hosted AI Gateways *(e.g. Portkey Cloud)* |
+| --- | --- | --- | --- |
+| **Runtime & footprint** | Compiled **Go 1.26** binary serving embedded React UI (`go` mode) + MySQL/Redis | Python / FastAPI runtime + separate Node/Prisma admin stack | Vendor-operated multi-tenant cloud |
+| **Credential & prompt custody** | **100% self-hosted on-prem** — keys, OAuth sessions & prompts stay on your host | Self-hosted on-prem | Traffic traverses third-party SaaS cloud *(unless enterprise VPC tier)* |
+| **Per-token proxy markup** | **0% markup** (MIT-licensed, BYO accounts) | 0% markup (self-hosted OSS) | Free quota tiers, then SaaS platform or volume fees |
+| **Coding agents & official OAuth** | First-class **Claude Code, Codex, Cursor, Cline & Gemini CLI** (`Chat Completions`, `Responses`, `Anthropic Messages`, `Gemini`) + supported **official subscription OAuth flows** | Broad provider SDK routing; primarily raw API-key oriented | Virtual-key routing across hosted proxy endpoints |
+| **In-memory credential redaction** | **Built-in locally (0 external API calls)** — redacts credential patterns in supported user inputs + Request ID audit observations | Requires configuring external guardrail hooks or paid enterprise add-ons | Cloud guardrail plugins / paid tier add-ons |
+| **Admin security & localization** | Built-in **MFA, login lockout, RBAC, org isolation** & 5-language console (`EN/ZH/JA/DE/ES`) | Basic OSS UI *(SSO/RBAC & guardrails often enterprise-gated)* | Managed SaaS dashboard |
 
 ---
 
@@ -163,7 +191,7 @@ Built-in community inspection runs locally inside your gateway container with ze
 
 ### Community edition capacity
 
-This open-source repository builds the **BOS API Community Edition**, supporting **up to 2 organizations and 10 API Keys per installation**—designed for individual developers, homelabs, and small engineering squads.
+The MIT-licensed **BOS API Community Edition** is **free forever with 0% token markup**—purpose-built for individual developers, homelabs, and core engineering squads (**up to 2 isolated organizations and 10 scoped gateway API Keys per installation**, with full MFA, RBAC, supported official OAuth subscription channels, and local in-memory credential redaction included).
 
 <details>
 <summary><strong>Included capabilities, capacity semantics, and edition boundaries</strong></summary>
@@ -258,6 +286,22 @@ python3 tools/check_community_source.py
 Contributions, bug reports, and documentation improvements are welcome—please read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request, and report security vulnerabilities privately via [`SECURITY.md`](SECURITY.md).
 
 BOS API's original source code is released under the [MIT License](LICENSE). Third-party dependencies and product marks remain subject to their respective licenses; see [`LICENSING.md`](LICENSING.md) and [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).
+
+---
+
+## Support & star history
+
+If **BOS API** helps you keep raw master API keys off developer laptops, route Claude Code or Codex across a squad, or audit LLM token spend on your own server, please consider giving this repository a **Star** on GitHub—it directly helps more engineering teams discover self-hosted AI security.
+
+<p align="center">
+  <a href="https://star-history.com/#varium-ai/bosapi&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=varium-ai/bosapi&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=varium-ai/bosapi&type=Date" />
+      <img alt="BOS API GitHub Star History" src="https://api.star-history.com/svg?repos=varium-ai/bosapi&type=Date" width="680" />
+    </picture>
+  </a>
+</p>
 
 <p align="center">
   <a href="https://bosapi.net/"><strong>BOS API</strong></a><br>

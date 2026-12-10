@@ -512,7 +512,8 @@ export const OrganizationsPage: React.FC = () => {
         allowed_provider_ids: duplicatingOrg ? [] : values.allowed_provider_ids || [],
         allowed_models: duplicatingOrg ? [] : values.allowed_models || [],
         security_inspection_upstream_enabled: values.security_inspection_upstream_enabled ?? true,
-        security_inspection_downstream_enabled: values.security_inspection_downstream_enabled ?? true,
+        security_inspection_downstream_enabled:
+          values.security_inspection_downstream_enabled ?? true,
         bindings: duplicatingOrg ? values.bindings || [] : undefined,
       };
       if (editingOrg) {
@@ -625,7 +626,13 @@ export const OrganizationsPage: React.FC = () => {
     setDuplicatingOrg(false);
     setEditingOrg(null);
     form.resetFields();
-    form.setFieldsValue({ status: 'active', allowed_provider_ids: [], allowed_models: [], security_inspection_upstream_enabled: true, security_inspection_downstream_enabled: true });
+    form.setFieldsValue({
+      status: 'active',
+      allowed_provider_ids: [],
+      allowed_models: [],
+      security_inspection_upstream_enabled: true,
+      security_inspection_downstream_enabled: true,
+    });
     setModalVisible(true);
   };
 
@@ -1092,15 +1099,24 @@ export const OrganizationsPage: React.FC = () => {
             name="security_inspection_upstream_enabled"
             valuePropName="checked"
             label={t('organizations.security_inspection_upstream', 'Upstream security inspection')}
-            extra={t('organizations.security_inspection_help', 'Disable to skip content security inspection for requests from this organization.')}
+            extra={t(
+              'organizations.security_inspection_help',
+              'Disable to skip content security inspection for requests from this organization.',
+            )}
           >
             <Switch />
           </Form.Item>
           <Form.Item
             name="security_inspection_downstream_enabled"
             valuePropName="checked"
-            label={t('organizations.security_inspection_downstream', 'Downstream security inspection')}
-            extra={t('organizations.security_inspection_help', 'Disable to skip content security inspection for responses from this organization.')}
+            label={t(
+              'organizations.security_inspection_downstream',
+              'Downstream security inspection',
+            )}
+            extra={t(
+              'organizations.security_inspection_help',
+              'Disable to skip content security inspection for responses from this organization.',
+            )}
           >
             <Switch />
           </Form.Item>

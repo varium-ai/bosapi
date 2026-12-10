@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a reproducible defect in the BOS API gateway, console, or Docker deployment stack.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue. **Before submitting, remove all API keys, OAuth tokens, customer prompts, private IP addresses, and personal data from logs or screenshots.**
+        For security vulnerabilities, please do **not** open a public issue—follow [`SECURITY.md`](https://github.com/varium-ai/bosapi/blob/main/SECURITY.md) instead.
+
+  - type: input
+    id: version
+    attributes:
+      label: BOS API Version or Commit SHA
+      description: Output of `git rev-parse --short HEAD` or the deployed release tag.
+      placeholder: e.g. main@368b266 or v0.1.0
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Host OS, Docker & Client Tool
+      description: Host platform, Docker Compose version, and client SDK or coding agent used (if applicable).
+      placeholder: e.g. Ubuntu 24.04, Docker Compose v2.32, Claude Code / Cursor / OpenAI SDK
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps or sanitized `curl` command to reproduce the behavior.
+      placeholder: |
+        1. Configure an upstream channel with ...
+        2. Send a request to `/v1/...`
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What did you expect to happen, and what happened instead? Include sanitized HTTP status codes, error codes, or Request IDs (`req_...`).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: sanitization
+    attributes:
+      label: Credential Hygiene Confirmation
+      options:
+        - label: I have removed raw credentials, OAuth secrets, private hostnames, and sensitive prompt payloads from this report.
+          required: true

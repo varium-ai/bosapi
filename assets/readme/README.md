@@ -8,6 +8,12 @@ cool frosted surfaces `#f7f9fe`, obsidian ink `#121317`, and spectrum blue `#327
 The banner's application-to-model flow is illustrative. It contains no measured
 performance, third-party model logos, or claims about additional security features.
 
+`demo-overview.gif` and `demo-overview.zh.gif` are illustrative motion summaries
+highlighting scoped team quotas for coding agents, two-step Docker Compose setup,
+and in-memory inbound credential redaction with Request ID correlation. Numeric
+values and millisecond counters shown in animated frames are conceptual graphics,
+not measured latency benchmarks.
+
 `console-overview.jpg` and `security-events.jpg` are captures of the community
 frontend running locally, with synthetic usage, model names, accounts, and
 security-event records. They contain no production traffic or customer data.
