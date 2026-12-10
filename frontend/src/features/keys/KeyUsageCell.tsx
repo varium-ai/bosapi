@@ -17,6 +17,7 @@ export const KeyUsageCell: React.FC<{ record: UsageRecord }> = ({ record: rawRec
   const { t, formatCurrency, formatTokens, formatDateTime } = useI18n();
   const { token } = theme.useToken();
   const quota = primaryQuota(record);
+  const hasQuota = quota !== null;
   const money = (value: unknown, decimals = 4, minDecimals = decimals) => {
     const amount = usageNumber(value);
     return amount === null ? '—' : formatCurrency(amount, { decimals, minDecimals });
@@ -90,10 +91,12 @@ export const KeyUsageCell: React.FC<{ record: UsageRecord }> = ({ record: rawRec
   return (
     <div className="key-usage-cell">
       <div className="key-usage-summary">
-        <span className="key-usage-amount" title={`${t('keys.usage_today')}: ${todayAmount}`}>
-          <Typography.Text type="secondary">{t('keys.usage_today')}: </Typography.Text>
-          {todayAmount}
-        </span>
+        {!hasQuota && (
+          <span className="key-usage-amount" title={`${t('keys.usage_today')}: ${todayAmount}`}>
+            <Typography.Text type="secondary">{t('keys.usage_today')}: </Typography.Text>
+            {todayAmount}
+          </span>
+        )}
         <span className="key-usage-amount" title={`${t('keys.usage_30d')}: ${recentAmount}`}>
           <Typography.Text type="secondary">{t('keys.usage_30d')}: </Typography.Text>
           {recentAmount}
