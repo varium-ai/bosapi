@@ -52,14 +52,6 @@
 - **内存级凭证脱敏与安全观测** — 请求转发上游前，在容器内存中自动脱敏受支持用户输入字段里的疑似密钥与凭证，观测模型输出代码标记及工具授权状态，并按 `Request ID` 留存有界脱敏审计证据。
 - **0% Token 过路抽成与原生 5 语控制台** — 自带上游账号与算力额度，BOS API 绝不倒卖 Token 或抽取百分比过路费；内置支持 **简体中文、英语、日语、德语、西班牙语** 的 MFA / RBAC 可视化运维控制台。
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=RXKb4b65WiE" title="观看 BOS API 60fps 高清演示视频">
-    <img src="assets/readme/demo-overview.zh.gif" width="880" alt="BOS API 核心流程演示：AI 编程助手团队配额自动熔断、两步 Docker 自托管部署与内存级入站凭证脱敏">
-  </a>
-  <br>
-  <sub>核心能力交互示意 &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=RXKb4b65WiE">观看 60fps 高清完整演示视频 →</a></sub>
-</p>
-
 ### 架构对比与选型定位
 
 | 核心维度 | BOS API（Community 开源版） | Python 类大模型代理 *(如 LiteLLM)* | 云端托管 SaaS 网关 *(如 Portkey Cloud)* |
@@ -142,26 +134,40 @@ export OPENAI_API_KEY="$BOS_GATEWAY_KEY"
 
 ## 控制台实机预览
 
-### 统一运行大盘、Token 成本核算与健康诊断
+### 1. 统一运行概览、Token 费用核算与基础设施健康度
 
-在单一工作区视图内实时追踪请求吞吐量、输入 / 输出 / 缓存命中 Token 明细、累计核算成本、HTTP 错误率以及近期安全观测摘要。
+在单一工作区视图内实时掌握全平台调用总量、输入/输出 Token 明细、累计核算成本、5 分钟滑动窗口 HTTP 错误率、MySQL / Redis / 队列运行状态以及近期安全观测记录。
 
-![基于合成演示数据的 BOS API 运行总览控制台](assets/readme/console-overview.jpg)
+![BOS API 简体中文运行概览大盘（合成演示数据）](assets/readme/console-overview.zh.png)
 
-<p align="center"><sub>本地实机截取的 Community 社区版管理控制台（使用合成演示数据）。</sub></p>
+### 2. 内存级凭证脱敏与 Request ID 脱敏证据溯源
+
+按关联 `Request ID` 展开安全事件详情抽屉，直观核查命中的内置风控规则、字段内精确行列位置与已脱敏上下文片段（如 `[凭证已隐藏]`）。单条事件最多留存 8 条脱敏证据且 7 天自动过期清理，绝不落盘原始提示词或工具参数。
+
+![BOS API 安全事件详情抽屉与内存脱敏证据（合成演示数据）](assets/readme/security-redaction.zh.png)
 
 <details>
-<summary><strong>展开查看安全事件溯源界面</strong> —— 凭证脱敏命中、输出代码标记观测与 Request ID 关联追踪</summary>
+<summary><strong>展开查看：团队受限 API 密钥滚动配额 &amp; 官方订阅 OAuth 上游渠道管理</strong></summary>
 
 <br>
 
-支持按命中规则标识、`Request ID`、策略执行结果与来源元数据排查异常请求。事件记录仅留存有界、已脱敏的审计证据供管理员复核，绝不持久化原始工具调用参数。
+#### 团队受限 API 密钥与周期滚动配额熔断
 
-![基于合成演示数据的 BOS API 安全事件审计页](assets/readme/security-events.jpg)
+按组织与工程角色为 Claude Code、Codex CLI、Cursor IDE、CI 评测流水线签发独立网关子密钥，实时追踪近 30 天消费与日/月滚动额度进度，支持一键导入主流客户端。
 
-<p align="center"><sub>基于合成载荷的安全观测示例。规则命中仅记录一条待复核观测项，本身并不直接等同于恶意代码已被执行。</sub></p>
+![BOS API 团队受限密钥与滚动配额进度（合成演示数据）](assets/readme/team-keys-quotas.zh.png)
+
+<br>
+
+#### 上游模型渠道与官方订阅（OAuth）托管池
+
+统一托管 Anthropic Messages、OpenAI Responses、Gemini 官方订阅 `oauth` 渠道与直连企业 `apikey` 渠道，支持优先级与并发上限精细调度。
+
+![BOS API 上游官方 OAuth 与 API Key 渠道管理（合成演示数据）](assets/readme/upstream-oauth-channels.zh.png)
 
 </details>
+
+<p align="center"><sub>基于 BOS API Community 社区版真实前端 2x Retina 无损截取（合成演示数据） &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=RXKb4b65WiE">观看完整演示视频 →</a></sub></p>
 
 ---
 

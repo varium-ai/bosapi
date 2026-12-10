@@ -52,14 +52,6 @@ Most engineering teams start by pasting raw OpenAI or Anthropic master keys into
 - **In-memory secret redaction & safety observations** — Redact credential-like patterns in supported user-input fields before forwarding upstream, observe output code markers and tool authorizations, and review bounded, redacted evidence by Request ID.
 - **Zero token markup & localized operations console** — Bring your own upstream accounts and model credits with 0% proxy fees, managed through a built-in MFA/RBAC console localized in **English, Simplified Chinese, Japanese, German, and Spanish**.
 
-<p align="center">
-  <a href="https://www.youtube.com/watch?v=RXKb4b65WiE" title="Watch the 60fps BOS API overview on YouTube">
-    <img src="assets/readme/demo-overview.gif" width="880" alt="BOS API motion overview: scoped coding-agent team quotas, two-step Docker Compose setup, and in-memory inbound credential redaction">
-  </a>
-  <br>
-  <sub>Illustrative workflow overview &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=RXKb4b65WiE">Watch full HD walkthrough on YouTube →</a></sub>
-</p>
-
 ### How BOS API compares
 
 | Capability | BOS API (Community OSS) | Python LLM Proxies *(e.g. LiteLLM)* | Hosted AI Gateways *(e.g. Portkey Cloud)* |
@@ -142,26 +134,40 @@ export OPENAI_API_KEY="$BOS_GATEWAY_KEY"
 
 ## Console preview
 
-### Unified operations, token accounting & runtime health
+### 1. Unified operations, token accounting & runtime health
 
-Track request volume, input/output/cached token breakdowns, recorded costs, HTTP error rates, and recent security observations from one workspace overview.
+Track request volume, input/output token breakdowns, recorded costs, rolling 5-minute HTTP error rates, MySQL/Redis health, and recent security observations from one workspace overview.
 
-![BOS API operations overview with synthetic demonstration data](assets/readme/console-overview.jpg)
+![BOS API operations overview with synthetic demonstration data](assets/readme/console-overview.png)
 
-<p align="center"><sub>Actual community console captured locally with synthetic demonstration data.</sub></p>
+### 2. In-memory credential redaction & Request ID audit evidence
+
+Inspect matched rule identifiers, `Request ID`s, policy outcomes, and field-level locations. Built-in checks redact credential-like patterns in memory and store bounded, masked evidence (expiring after 7 days) without persisting raw prompts or tool parameters.
+
+![BOS API security event details drawer with redacted evidence](assets/readme/security-redaction.png)
 
 <details>
-<summary><strong>View security event investigation</strong> — credential checks, output code markers, and Request ID correlation</summary>
+<summary><strong>View scoped team API Keys &amp; official OAuth channel management</strong></summary>
 
 <br>
 
-Inspect matched rule identifiers, Request IDs, policy outcomes, and source metadata. Event records store bounded, redacted evidence for administrator review without persisting raw tool arguments.
+#### Scoped team API Keys & periodic rolling quotas
 
-![BOS API security events with synthetic demonstration data](assets/readme/security-events.jpg)
+Issue per-squad or per-agent gateway keys (Claude Code, Codex CLI, Cursor IDE, CI runners) with independent QPS caps, IP allowlists, and daily/monthly rolling quota circuit breakers.
 
-<p align="center"><sub>Example observations with synthetic payloads. A rule match records an observation for review and does not by itself establish malicious execution.</sub></p>
+![BOS API scoped team keys and rolling quotas](assets/readme/team-keys-quotas.png)
+
+<br>
+
+#### Upstream provider channels & official OAuth subscription pools
+
+Manage official subscription OAuth channels (Anthropic Messages, OpenAI Responses, Gemini) alongside direct enterprise API keys with priority and concurrency controls.
+
+![BOS API upstream OAuth and API-key channels](assets/readme/upstream-oauth-channels.png)
 
 </details>
+
+<p align="center"><sub>Actual BOS API Community Edition web console rendered at 2x Retina with synthetic demonstration data &nbsp;·&nbsp; <a href="https://www.youtube.com/watch?v=RXKb4b65WiE">Watch walkthrough video on YouTube →</a></sub></p>
 
 ---
 
