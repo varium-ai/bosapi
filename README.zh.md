@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/varium-ai/bosapi/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/varium-ai/bosapi/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI Status"></a>
+  <a href="https://github.com/varium-ai/bosapi/releases/latest"><img src="https://img.shields.io/github/v/release/varium-ai/bosapi?style=flat-square&color=2563eb" alt="Latest Release"></a>
   <a href="https://github.com/varium-ai/bosapi/stargazers"><img src="https://img.shields.io/github/stars/varium-ai/bosapi?style=flat-square&logo=github&color=111827" alt="GitHub Stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4f46e5?style=flat-square" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/backend-Go_1.26-00ADD8?style=flat-square" alt="Go 1.26">
