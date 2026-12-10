@@ -1,9 +1,7 @@
 # README presentation assets
 
-`banner.svg` is an original vector composition for this repository, matching the
-official website's visual system. `banner.png` is its 1600 by 600 pixel
-high-DPI raster export. Colors follow the official website: pure white `#ffffff`,
-cool frosted surfaces `#f7f9fe`, obsidian ink `#121317`, and spectrum blue `#3279f9`.
+`banner.png` is an original 1500 by 500 pixel high-DPI brand banner for this
+repository, matching the official BOS API visual identity on a dark grid surface.
 
 The banner's application-to-model flow is illustrative. It contains no measured
 performance, third-party model logos, or claims about additional security features.
