@@ -27,6 +27,45 @@ their domain and port requirements before enabling them. Set `BOS_PRIMARY_DOMAIN
 to the intended public HTTPS address. Check proxy body and timeout settings for
 large or streaming model requests.
 
+### Traefik v3 or Cloudflare Tunnel
+
+Use **one** proxy in place of the optional Caddy stack. The examples assume the
+proxy runs on the same host as BOS API and the app stays on
+`127.0.0.1:18080`. In a container, that address means the container itself; do
+not fix this by exposing the backend publicly. Set `BOS_PRIMARY_DOMAIN` to the
+public HTTPS origin and keep BOS API authentication and Key checks enabled.
+
+- **Traefik:** copy and edit the [static configuration](reverse-proxy/traefik-static.example.yml)
+  and [dynamic configuration](reverse-proxy/traefik-dynamic.example.yml). Replace
+  the hostname, certificate, private-key path, and absolute file-provider path.
+  Run Traefik with `traefik --configFile=/path/to/traefik-static.yml`.
+  A negative `flushInterval` forwards each write immediately; a zero entry-point
+  `writeTimeout` avoids cutting off a long response at a fixed deadline. Review
+  this timeout for your deployment and keep other request limits in place. See
+  [Traefik response forwarding](https://doc.traefik.io/traefik/routing/services/).
+- **Cloudflare Tunnel:** use a named, locally managed tunnel and edit the
+  [ingress example](reverse-proxy/cloudflared-config.example.yml) with your
+  hostname, tunnel UUID and private credentials-file path. Validate it with
+  `cloudflared tunnel --config /path/to/config.yml ingress validate`.
+  Keep chunked transfer enabled. The origin TCP keepalive is not an SSE
+  heartbeat and does not extend Cloudflare edge delays or limits. Traffic
+  between the connector and this same-host loopback origin is HTTP; do not
+  use this HTTP origin example across hosts. See the
+  [Cloudflare origin parameters](https://developers.cloudflare.com/tunnel/reference/origin-parameters/).
+
+Do not enable Traefik's insecure forwarded-header mode or treat
+`X-Forwarded-For` or `X-Real-IP` from arbitrary clients as authoritative. If a
+separate trusted proxy is in front of Traefik, configure only its exact trusted
+addresses. Keep the BOS API origin inaccessible to clients so they cannot
+bypass the proxy's header handling. Do not add a buffering middleware or
+transform SSE to WebSocket; SSE is an HTTP response. A separate WebSocket or
+HTTP/2 idle setting does not change the SSE response deadline.
+
+To check streaming, use your installation's authorized model with a streaming
+request and inspect it with `curl -N`: events should reach the client while
+generation is still in progress. Check both a short request and a longer one
+before changing your existing proxy. Never put an actual Key in a shared log.
+
 The default `BOS_WEB_DELIVERY=go` needs no host static root. Operators choosing
 host Nginx static delivery should follow [STATIC_WEB.md](STATIC_WEB.md). Host
 monitoring is optional and described in [monitor/README.md](monitor/README.md).
