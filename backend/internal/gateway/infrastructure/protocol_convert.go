@@ -858,8 +858,20 @@ func parseRelayRequest(raw []byte, source, target string, responsesHistory bool)
 			if source == "messages" && tool[schemaKey] == nil {
 				return q, conversionError(field+schemaKey, "input schema is required")
 			}
-			if value, exists := tool["strict"]; exists && (source != "chat" || value != false) {
-				return q, conversionError(field+"strict", "strict schema enforcement cannot be guaranteed")
+			toolStrict := (*bool)(nil)
+			if value, exists := tool["strict"]; exists {
+				// Chat tools may carry strict when the target protocol can
+				// represent it; other targets keep the fail-closed conversion
+				// error because schema enforcement cannot be guaranteed.
+				if source == "chat" && (target == "openai_chat" || target == "" || target == "openai_responses") {
+					strict, ok := value.(bool)
+					if !ok {
+						return q, conversionError(field+"strict", "expected a boolean")
+					}
+					toolStrict = &strict
+				} else if source != "chat" || value != false {
+					return q, conversionError(field+"strict", "strict schema enforcement cannot be guaranteed")
+				}
 			}
 			name, err := requiredString(tool["name"], field+"name")
 			if err != nil {
@@ -885,7 +897,7 @@ func parseRelayRequest(raw []byte, source, target string, responsesHistory bool)
 					return q, conversionError(field+schemaKey, "expected an object schema")
 				}
 			}
-			q.Tools = append(q.Tools, RelayTool{Name: name, Description: description, Schema: schema})
+			q.Tools = append(q.Tools, RelayTool{Name: name, Description: description, Schema: schema, Strict: toolStrict})
 		}
 	}
 	if value, exists := root["tool_choice"]; exists {
@@ -1140,6 +1152,15 @@ func (q RelayRequest) Upstream(target string) ([]byte, string, error) {
 	for index, tool := range q.Tools {
 		if !relayFunctionName(tool.Name, target) {
 			return nil, "", conversionError(fmt.Sprintf("tools[%d].name", index), "function name is invalid for the target protocol")
+		}
+	}
+	if target != "openai_chat" && target != "" {
+		// Only the OpenAI Chat upstream can carry strict tool declarations;
+		// other targets keep the fail-closed conversion error.
+		for index, tool := range q.Tools {
+			if tool.Strict != nil {
+				return nil, "", conversionError(fmt.Sprintf("tools[%d].strict", index), "strict schema enforcement cannot be guaranteed")
+			}
 		}
 	}
 	for index, message := range q.Messages {
