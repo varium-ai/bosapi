@@ -29,6 +29,7 @@ import {
   UsergroupAddOutlined,
   LockOutlined,
   GlobalOutlined,
+  GithubOutlined,
   SafetyCertificateOutlined as AuditOutlined,
   SearchOutlined,
   MessageOutlined,
@@ -42,6 +43,7 @@ import {
   organizationOptionsQueryOptions,
 } from '../api/adminQueries';
 import { gatewayConfigQueryOptions } from '../config/gateway';
+import { GITHUB_REPO_URL } from '../config/community';
 import { useI18n } from '../i18n';
 import { AccountMenu } from './AccountMenu';
 import { TaskNavigation } from './TaskNavigation';
@@ -400,9 +402,18 @@ export const AppLayout: React.FC = () => {
               </a>
             ),
           },
+          {
+            key: 'external:github',
+            icon: <GithubOutlined />,
+            label: (
+              <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">
+                {t('ux.github_repo')}
+              </a>
+            ),
+          },
         ]}
         onClick={({ key }) => {
-          if (key !== '/docs/quickstart') {
+          if (key !== '/docs/quickstart' && key !== 'external:github') {
             if (key === '/admin/security-events') markRead();
             warmNavigationPath(key);
             navigate(key);
@@ -482,15 +493,28 @@ export const AppLayout: React.FC = () => {
             </Text>
           </div>
           <GlobalSearch role={user?.role} organizationID={user?.organization_id} />
-          <AccountMenu
-            user={user}
-            onMFA={handleOpenMFA}
-            onChangePassword={() => {
-              passwordForm.resetFields();
-              setChangePasswordVisible(true);
-            }}
-            onLogout={handleLogout}
-          />
+          <div className="console-header-actions">
+            <a
+              className="console-github-link"
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('ux.github_star')}
+              title={t('ux.github_star')}
+            >
+              <GithubOutlined aria-hidden="true" />
+              <span>Star</span>
+            </a>
+            <AccountMenu
+              user={user}
+              onMFA={handleOpenMFA}
+              onChangePassword={() => {
+                passwordForm.resetFields();
+                setChangePasswordVisible(true);
+              }}
+              onLogout={handleLogout}
+            />
+          </div>
         </Header>
 
         <Content

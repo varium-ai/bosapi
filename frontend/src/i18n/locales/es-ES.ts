@@ -410,6 +410,8 @@ export const esES: typeof enUS = {
     no_data: 'No hay registros coincidentes',
     clear: 'Borrar filtros',
     enabled_not_healthy: 'Activado es un estado de configuración, no una prueba de conectividad.',
+    github_star: 'Dar Star en GitHub',
+    github_repo: 'Repositorio de GitHub',
   },
   monitor: {
     details_warning: 'Falló la recopilación de detalles del subsistema',
