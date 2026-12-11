@@ -365,8 +365,15 @@ func (a *app) acquireQuotaAdmission(ctx context.Context, identity string) (*quot
 	}
 }
 
+// Discovery requests are read-only and incur no token or monetary usage, so
+// they must not serialize behind in-flight inference quota settlement.
 func (a *app) gatewayQuotaMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		path := gatewayPath(c.Request)
+		if c.Request.Method == http.MethodGet && (path == "models" || strings.HasPrefix(path, "models/")) {
+			c.Next()
+			return
+		}
 		value, _ := c.Get(gatewayAPIKeyContext)
 		key := value.(apiKey)
 		if !hasGatewayQuota(key) {
