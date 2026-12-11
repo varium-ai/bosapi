@@ -38,6 +38,7 @@ export const zhCN = {
   qa: qaChinese,
   languages: {
     'zh-CN': '简体中文',
+    'zh-TW': '繁体中文（台湾）',
     'en-US': '英语',
     'ja-JP': '日语',
     'de-DE': '德语',

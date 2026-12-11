@@ -126,3 +126,66 @@ export const usageReportingChinese: typeof usageReportingEnglish = {
   error_aggregation_failed: '汇总失败，已安排重试',
   error_invalid_payload: '报告正文无效',
 };
+
+export const usageReportingTraditionalChinese: typeof usageReportingEnglish = {
+  title: '安裝遙測',
+  notice:
+    '未儲存偏好的部署預設啟用安裝遙測。您的選擇會保留，重新啟動後仍有效。系統僅會向已設定的接收端傳送隨機部署 ID、建置版本、平台，以及每日運作心跳訊號。不收集業務內容、使用者內容或憑證。您可以在此處或透過部署設定停用遙測，不影響閘道、記錄或其他本機功能。',
+  disabled: '已關閉',
+  enabled: '已開啟',
+  forced_disabled: '部署設定強制關閉',
+  unavailable: '無法使用',
+  switch: '啟用安裝遙測',
+  receiver: '接收端位址',
+  missing: '未設定',
+  calendar: '業務日曆',
+  frequency:
+    '啟用後會立即將部署中繼資料報告加入佇列。系統每天在 UTC+0 的 00:15～00:45 產生當日的運作心跳訊號；不會補報停機期間的紀錄。',
+  fields: '回報欄位',
+  fields_help:
+    '只包含通訊協定版本、隨機的報告／部署／啟用週期 ID、報告類型、產生時間、建置版本、作業系統和架構。每日心跳另包含當天日期與時區。',
+  privacy:
+    '不會傳送使用者 ID、電子郵件地址、組織名稱、API Key、請求 ID、模型、供應商名稱、金額、提示詞、回應、錯誤內容、IP 或主機名稱。隨機部署 ID 用來關聯每日報告，屬於假名識別碼。',
+  retention:
+    '未傳送的報告最多保留 7 天，最多 16 份。傳送成功、永久失敗、逾期或停用後，系統會刪除報告內容。本機作業中繼資料及操作記錄會保留 30 天。接收服務的維護者另行提供接收端的保留期限與刪除申請方式。',
+  close_help:
+    '停用後會取消此副本的傳送並清除待傳送的報告內容，其他副本最晚會在 30 秒內停止傳送。接收端已收到的資料無法撤回。重新啟用會開始新的收集週期，不會補傳過往資料。',
+  limitation:
+    '遙測不會讀取業務用量記錄，也不會傳送業務計數、Token 數量或 API 分類。只涵蓋已啟用遙測且可連線的部署。此用戶端不提供統計儀表板。',
+  last_success: '最近成功時間',
+  next: '下次排定時間',
+  pending: '待傳送報告',
+  dropped: '佇列超限捨棄數',
+  last_error: '最近失敗',
+  none: '暫無',
+  preview: '預覽報告',
+  preview_title: '報告預覽',
+  template: '目前未啟用：顯示最小安裝資訊範本，不讀取業務記錄。',
+  preview_help:
+    '預覽只包含基本安裝與運作資訊，不會加入佇列、連線或傳送資料。每個副本每 10 秒最多可預覽一次。',
+  enable_title: '要啟用安裝遙測嗎？',
+  enable_confirm: '開啟',
+  disable: '關閉',
+  saved: '已儲存遙測設定，重新啟動後仍會保留',
+  failed: '統計操作失敗',
+  reset: '重設部署身分',
+  reset_title: '重設目前部署身分？',
+  reset_help:
+    '複製資料庫成為獨立部署後，可使用此功能。操作前請停用遙測。系統會清除待傳送的報告；下次啟用時會開始新的收集週期。',
+  reset_done: '部署身分已重設',
+  reason_forced_disabled: '由部署環境設定強制關閉，需修改部署設定並重啟後才能開啟。',
+  reason_endpoint_missing: '目前建置尚未內建接收位址，需要專案維護方填寫固定位址後重新建置。',
+  reason_invalid_endpoint: '接收端位址無效：必須使用 HTTPS，且不得包含憑證、查詢參數或片段。',
+  reason_invalid_timeout: '遙測 HTTP 逾時值必須介於 1 至 10 秒之間。',
+  reason_invalid_force_disabled: '強制關閉設定必須嚴格填寫 true 或 false。',
+  reason_database_unavailable: 'MySQL 持久性儲存無法使用，統計已停止。',
+  reason_configuration_unavailable: '無法讀取持續保存統計設定，統計已停止。',
+  error_network_error: '網路異常或逾時',
+  error_receiver_rejected: '接收方永久拒收，已停止重試',
+  error_receiver_temporary: '接收方暫時無法使用，已安排重試',
+  error_report_expired: '報告已過期',
+  error_queue_limit: '佇列超限，已捨棄最舊待傳送報告',
+  error_window_incomplete: '無法確認記錄完整，已略過這段期間',
+  error_aggregation_failed: '彙總失敗，已安排重試',
+  error_invalid_payload: '報告內文無效',
+};

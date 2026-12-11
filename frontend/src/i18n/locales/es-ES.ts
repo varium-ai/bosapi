@@ -37,6 +37,7 @@ export const esES: typeof enUS = {
   qa: qaEnglish,
   languages: {
     'zh-CN': 'Chino simplificado',
+    'zh-TW': 'Chino tradicional (Taiwán)',
     'en-US': 'Inglés',
     'ja-JP': 'Japonés',
     'de-DE': 'Alemán',

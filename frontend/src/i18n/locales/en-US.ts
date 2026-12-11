@@ -41,6 +41,7 @@ export const enUS = {
   qa: qaEnglish,
   languages: {
     'zh-CN': 'Simplified Chinese',
+    'zh-TW': 'Traditional Chinese (Taiwan)',
     'en-US': 'English',
     'ja-JP': 'Japanese',
     'de-DE': 'German',
