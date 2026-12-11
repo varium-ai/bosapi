@@ -5,11 +5,13 @@ import {
   DownOutlined,
   ExportOutlined,
   FileTextOutlined,
+  GithubOutlined,
   KeyOutlined,
   LogoutOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
+import { GITHUB_REPO_URL } from '../config/community';
 import { useI18n } from '../i18n';
 import { TIMEZONE_OPTIONS, getTimezoneLabel } from '../i18n/formatters';
 import type { SupportedLanguage, SupportedTimezone } from '../i18n/types';
@@ -117,6 +119,21 @@ export const AccountMenu: React.FC<AccountMenuProps> = ({
               rel="noopener noreferrer"
             >
               <span>{t('nav.documentation')}</span>
+              <ExportOutlined className="account-menu-hint" aria-hidden="true" />
+            </a>
+          ),
+        },
+        {
+          key: 'github',
+          icon: <GithubOutlined />,
+          label: (
+            <a
+              className="account-documentation-link"
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>{t('ux.github_star')}</span>
               <ExportOutlined className="account-menu-hint" aria-hidden="true" />
             </a>
           ),

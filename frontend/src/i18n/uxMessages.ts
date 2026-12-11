@@ -115,6 +115,8 @@ export const uxEnglish = {
   no_data: 'No matching records',
   clear: 'Clear filters',
   enabled_not_healthy: 'Enabled is a configuration state, not a connectivity check.',
+  github_star: 'Star on GitHub',
+  github_repo: 'GitHub repository',
 };
 
 export const uxChinese: Record<keyof typeof uxEnglish, string> = {
@@ -221,4 +223,6 @@ export const uxChinese: Record<keyof typeof uxEnglish, string> = {
   no_data: '暂无匹配记录',
   clear: '清除筛选',
   enabled_not_healthy: '已启用是配置状态，不代表连接检查正常。',
+  github_star: '在 GitHub 点亮 Star',
+  github_repo: 'GitHub 开源仓库',
 };

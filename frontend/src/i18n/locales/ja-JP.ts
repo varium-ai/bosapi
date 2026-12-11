@@ -397,6 +397,8 @@ export const jaJP: typeof enUS = {
     no_data: '一致する記録がありません',
     clear: 'フィルターをクリア',
     enabled_not_healthy: '有効とは設定状態であり、接続確認ではありません。',
+    github_star: 'GitHub で Star する',
+    github_repo: 'GitHub リポジトリ',
   },
   monitor: {
     details_warning: 'サブシステムの詳細収集に失敗',

@@ -416,6 +416,8 @@ export const deDE: typeof enUS = {
     no_data: 'Keine passenden Datensätze',
     clear: 'Filter zurücksetzen',
     enabled_not_healthy: 'Aktiviert ist ein Konfigurationszustand, kein Verbindungstest.',
+    github_star: 'Auf GitHub mit Star markieren',
+    github_repo: 'GitHub-Repository',
   },
   monitor: {
     details_warning: 'Erfassung von Subsystemdetails fehlgeschlagen',
