@@ -1,0 +1,13 @@
+# Keep the backend published on 127.0.0.1:18080; run Traefik on the same host.
+entryPoints:
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        # Applies to the entire response; 0 leaves SSE without a proxy write deadline.
+        writeTimeout: 0s
+
+providers:
+  file:
+    # Replace with the absolute path to your edited dynamic configuration.
+    filename: /etc/traefik/bosapi-dynamic.yml

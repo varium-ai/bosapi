@@ -1,0 +1,12 @@
+# Named, locally managed tunnel. Replace the UUID, private credentials path,
+# and public hostname. Run cloudflared on the same host as the backend.
+tunnel: 00000000-0000-4000-8000-000000000000
+credentials-file: /etc/cloudflared/tunnel-credentials.json
+ingress:
+  - hostname: gateway.example.com
+    service: http://127.0.0.1:18080
+    originRequest:
+      connectTimeout: 10s
+      tcpKeepAlive: 30s
+      disableChunkedEncoding: false
+  - service: http_status:404
