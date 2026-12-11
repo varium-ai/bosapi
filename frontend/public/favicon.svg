@@ -1,73 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="bos-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 116" role="img" aria-labelledby="bos-title">
   <title id="bos-title">BOS API</title>
-  <defs>
-    <linearGradient id="bw-bg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#242424"/>
-      <stop offset="50%" stop-color="#141414"/>
-      <stop offset="100%" stop-color="#080808"/>
-    </linearGradient>
-    <radialGradient id="bw-glow" cx="50%" cy="48%" r="52%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.16"/>
-      <stop offset="60%" stop-color="#555555" stop-opacity="0.04"/>
-      <stop offset="100%" stop-color="#080808" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="bw-rim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.4"/>
-      <stop offset="45%" stop-color="#444444" stop-opacity="0.1"/>
-      <stop offset="100%" stop-color="#888888" stop-opacity="0.25"/>
-    </linearGradient>
-    <linearGradient id="bw-spoke" x1="290" y1="285" x2="735" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
-      <stop offset="50%" stop-color="#d4d4d4" stop-opacity="0.75"/>
-      <stop offset="100%" stop-color="#8a8a8a" stop-opacity="0.55"/>
-    </linearGradient>
-    <linearGradient id="bw-metal" x1="280" y1="280" x2="740" y2="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="35%" stop-color="#f0f0f0"/>
-      <stop offset="70%" stop-color="#cccccc"/>
-      <stop offset="100%" stop-color="#888888"/>
-    </linearGradient>
-    <linearGradient id="bw-hexstroke" x1="419" y1="422" x2="643" y2="614" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="50%" stop-color="#dedede"/>
-      <stop offset="100%" stop-color="#999999"/>
-    </linearGradient>
-    <radialGradient id="bw-nf" cx="30%" cy="28%" r="72%">
-      <stop offset="0%" stop-color="#2a2a2a"/>
-      <stop offset="100%" stop-color="#111111"/>
-    </radialGradient>
-    <filter id="bw-fx" x="-35%" y="-35%" width="170%" height="170%">
-      <feDropShadow dx="0" dy="8" stdDeviation="20" flood-color="#ffffff" flood-opacity="0.15"/>
-      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#000000" flood-opacity="0.9"/>
-    </filter>
-    <filter id="bw-ng" x="-80%" y="-80%" width="260%" height="260%">
-      <feDropShadow dx="0" dy="0" stdDeviation="15" flood-color="#ffffff" flood-opacity="0.45"/>
-    </filter>
-    <filter id="bw-hg" x="-60%" y="-60%" width="220%" height="220%">
-      <feDropShadow dx="0" dy="0" stdDeviation="22" flood-color="#ffffff" flood-opacity="0.5"/>
-    </filter>
-  </defs>
-  <rect x="32" y="32" width="960" height="960" rx="230" fill="url(#bw-bg)"/>
-  <rect x="32" y="32" width="960" height="960" rx="230" fill="url(#bw-glow)"/>
-  <rect x="34" y="34" width="956" height="956" rx="228" fill="none" stroke="url(#bw-rim)" stroke-width="4"/>
-  <g filter="url(#bw-fx)">
-    <path d="M290 285 C370 330 460 440 512 512 C575 465 660 395 735 350 M512 512 C505 580 490 670 480 755"
-      fill="none" stroke="url(#bw-spoke)" stroke-width="24" stroke-linecap="round"/>
-    <g filter="url(#bw-ng)">
-      <circle cx="290" cy="285" r="62" fill="url(#bw-nf)" stroke="url(#bw-metal)" stroke-width="30"/>
-      <circle cx="290" cy="285" r="18" fill="#ffffff" opacity="0.95"/>
-      <circle cx="735" cy="350" r="50" fill="url(#bw-nf)" stroke="url(#bw-metal)" stroke-width="24"/>
-      <circle cx="735" cy="350" r="14" fill="#ffffff" opacity="0.9"/>
-      <circle cx="480" cy="755" r="54" fill="url(#bw-nf)" stroke="url(#bw-metal)" stroke-width="26"/>
-      <circle cx="480" cy="755" r="16" fill="#d4d4d4" opacity="0.85"/>
-      <circle cx="480" cy="755" r="6"  fill="#ffffff" opacity="0.95"/>
-    </g>
-    <g filter="url(#bw-hg)">
-      <polygon points="630,512 571,614 453,614 394,512 453,410 571,410"
-        transform="rotate(-7 512 512)"
-        fill="url(#bw-nf)" stroke="url(#bw-hexstroke)" stroke-width="40" stroke-linejoin="round"/>
-      <circle cx="512" cy="512" r="26" fill="#ffffff" opacity="0.95"/>
-      <circle cx="512" cy="512" r="10" fill="#171717" opacity="0.9"/>
-    </g>
+  <style>
+    .bos-mark { fill: #171717; }
+    @media (prefers-color-scheme: dark) {
+      .bos-mark { fill: #ffffff; }
+    }
+  </style>
+  <g transform="translate(3.66 7.3)">
+    <path class="bos-mark" d="M95.0952 27.17C103.502 32.0235 108.68 40.9931 108.68 50.7C108.68 60.4069 103.502 69.3765 95.0952 74.2299C95.0952 83.9369 89.9166 92.9064 81.5101 97.7599C73.1037 102.613 62.7465 102.613 54.3401 97.7599C45.9337 102.613 35.5765 102.613 27.17 97.7599C18.7636 92.9064 13.585 83.9369 13.585 74.2299C5.17858 69.3765 0 60.4069 0 50.7C0 40.9931 5.17858 32.0235 13.585 27.17C13.585 17.4631 18.7636 8.49356 27.17 3.6401C35.5765 -1.21337 45.9337 -1.21337 54.3401 3.6401C62.7465 -1.21337 73.1037 -1.21337 81.5101 3.6401C89.9166 8.49356 95.0952 17.4631 95.0952 27.17ZM42.4155 37.0718C44.2227 37.0718 45.9558 37.7898 47.2337 39.0676C48.5116 40.3455 49.2295 42.0787 49.2295 43.8859V57.5141C49.2295 59.3213 48.5116 61.0545 47.2337 62.3324C45.9558 63.6103 44.2227 64.3282 42.4155 64.3282C40.6082 64.3282 38.8751 63.6103 37.5972 62.3324C36.3193 61.0545 35.6014 59.3213 35.6014 57.5141V43.8859C35.6014 42.0787 36.3193 40.3455 37.5972 39.0676C38.8751 37.7898 40.6082 37.0718 42.4155 37.0718ZM66.2647 37.0718C68.0719 37.0718 69.8051 37.7898 71.083 39.0676C72.3609 40.3455 73.0788 42.0787 73.0788 43.8859V57.5141C73.0788 59.3213 72.3609 61.0545 71.083 62.3324C69.8051 63.6103 68.0719 64.3282 66.2647 64.3282C64.4575 64.3282 62.7243 63.6103 61.4465 62.3324C60.1686 61.0545 59.4507 59.3213 59.4507 57.5141V43.8859C59.4507 42.0787 60.1686 40.3455 61.4465 39.0676C62.7243 37.7898 64.4575 37.0718 66.2647 37.0718Z" fill-rule="evenodd" clip-rule="evenodd"/>
   </g>
 </svg>
