@@ -48,6 +48,16 @@ export const TIMEZONE_OPTIONS: TimezoneOption[] = [
 ];
 
 const timezoneLabels = {
+  'zh-TW': {
+    local: '瀏覽器本地時區',
+    UTC: 'UTC（協調世界時）',
+    'Asia/Shanghai': '北京 / 上海時間（UTC+8）',
+    'Asia/Tokyo': '東京時間（UTC+9）',
+    'Asia/Singapore': '新加坡時間（UTC+8）',
+    'Europe/London': '倫敦時間（UTC+0/+1）',
+    'America/New_York': '紐約時間（UTC-5/-4）',
+    'America/Los_Angeles': '洛杉磯時間（UTC-8/-7）',
+  },
   'ja-JP': {
     local: 'ブラウザーのタイムゾーン',
     UTC: 'UTC（協定世界時）',

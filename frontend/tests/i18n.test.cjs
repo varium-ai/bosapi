@@ -41,7 +41,9 @@ const { LANGUAGE_OPTIONS, isSupportedLanguage, getPreferredLanguage } = require(
   path.join(temporary, 'i18n/languages.js'),
 );
 const { loadI18nResources } = require(path.join(temporary, 'i18n/resources.js'));
-const { qaChinese, qaEnglish } = require(path.join(temporary, 'i18n/qaMessages.js'));
+const { qaChinese, qaEnglish, qaTraditionalChinese } = require(
+  path.join(temporary, 'i18n/qaMessages.js'),
+);
 const {
   formatNumber,
   formatCurrency,
@@ -63,13 +65,14 @@ function placeholders(value) {
   return (value.match(/\{\w+\}/g) || []).sort();
 }
 
-test('all five languages load matching UI, calendar and dayjs resources', async () => {
+test('all six languages load matching UI, calendar and dayjs resources', async () => {
   assert.deepEqual(
     LANGUAGE_OPTIONS.map(option => option.value),
-    ['zh-CN', 'en-US', 'ja-JP', 'de-DE', 'es-ES'],
+    ['zh-CN', 'zh-TW', 'en-US', 'ja-JP', 'de-DE', 'es-ES'],
   );
   const expected = {
     'zh-CN': ['zh-cn', 'zh_CN'],
+    'zh-TW': ['zh-tw', 'zh_TW'],
     'en-US': ['en', 'en_US'],
     'ja-JP': ['ja', 'ja_JP'],
     'de-DE': ['de', 'de_DE'],
@@ -89,7 +92,7 @@ test('all five languages load matching UI, calendar and dayjs resources', async 
 
 test('all catalogs retain every English key and interpolation placeholder', async () => {
   const english = flatten((await loadI18nResources('en-US')).messages);
-  for (const language of ['zh-CN', 'ja-JP', 'de-DE', 'es-ES']) {
+  for (const language of ['zh-CN', 'zh-TW', 'ja-JP', 'de-DE', 'es-ES']) {
     const messages = flatten((await loadI18nResources(language)).messages);
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(english).sort(), language);
     for (const [key, value] of Object.entries(messages)) {
@@ -123,7 +126,9 @@ test('UI translation references resolve in every loaded catalog, including fallb
 test('loaded catalogs include QA messages and language selector labels', async () => {
   for (const { value: language } of LANGUAGE_OPTIONS) {
     const messages = flatten((await loadI18nResources(language)).messages);
-    const expected = language === 'zh-CN' ? qaChinese : qaEnglish;
+    let expected = qaEnglish;
+    if (language === 'zh-CN') expected = qaChinese;
+    if (language === 'zh-TW') expected = qaTraditionalChinese;
     for (const [key, value] of Object.entries(expected)) {
       assert.equal(messages[`qa.${key}`], value, `${language}: qa.${key}`);
     }
@@ -152,6 +157,26 @@ test('stored preferences win and browser regional variants map to supported lang
   assert.equal(getPreferredLanguage(null, ['fr-FR']), 'en-US');
   assert.equal(getPreferredLanguage(undefined, []), 'en-US');
   assert.equal(isSupportedLanguage('fr-FR'), false);
+});
+
+test('Chinese browser preferences distinguish Traditional and Simplified scripts', () => {
+  for (const browser of [
+    'zh-TW',
+    'ZH_tw',
+    'zh-Hant',
+    'zh-Hant-TW',
+    'zh-Hant-CN',
+    'zh-HK',
+    'zh-MO',
+  ]) {
+    assert.equal(getPreferredLanguage(null, ['fr-FR', browser]), 'zh-TW', browser);
+  }
+  for (const browser of ['zh', 'zh-CN', 'zh-SG', 'zh-Hans', 'zh-Hans-TW', 'zh-x-tw']) {
+    assert.equal(getPreferredLanguage(null, [browser]), 'zh-CN', browser);
+  }
+  assert.equal(getPreferredLanguage(null, ['en-GB', 'zh-TW']), 'en-US');
+  assert.equal(getPreferredLanguage('zh-CN', ['zh-TW']), 'zh-CN');
+  assert.equal(getPreferredLanguage('zh-TW', ['zh-CN']), 'zh-TW');
 });
 
 test('numbers, currency, percentages and compact token counts follow the selected locale', () => {
@@ -184,7 +209,7 @@ test('numbers, currency, percentages and compact token counts follow the selecte
   assert.equal(formatNumber(12345.67, 'de-DE', 2), '12.345,67');
   assert.equal(formatNumber(12345.67, 'es-ES', 2), '12.345,67');
   assert.equal(formatNumber(12345.67, 'ja-JP', 2), '12,345.67');
-  for (const locale of ['ja-JP', 'de-DE', 'es-ES']) {
+  for (const locale of ['zh-TW', 'ja-JP', 'de-DE', 'es-ES']) {
     assert.equal(
       formatUsageCount(12345678, locale),
       new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 }).format(
@@ -205,6 +230,7 @@ test('timezone label export supports every locale and preserves the selected tim
     );
     assert.equal(formatDateTime('2026-10-29T00:00:00Z', 'UTC', language), '2026-10-29 00:00:00');
   }
+  assert.equal(getTimezoneLabel(TIMEZONE_OPTIONS[0], 'zh-TW'), '瀏覽器本地時區');
   assert.equal(getTimezoneLabel(TIMEZONE_OPTIONS[0], 'de-DE'), 'Lokale Browserzeitzone');
   assert.equal(getTimezoneLabel(TIMEZONE_OPTIONS[0], 'ja-JP'), 'ブラウザーのタイムゾーン');
 });

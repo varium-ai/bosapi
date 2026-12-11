@@ -35,6 +35,7 @@ export const jaJP: typeof enUS = {
   qa: qaEnglish,
   languages: {
     'zh-CN': '簡体字中国語',
+    'zh-TW': '繁体字中国語（台湾）',
     'en-US': '英語',
     'ja-JP': '日本語',
     'de-DE': 'ドイツ語',

@@ -39,6 +39,7 @@ export const deDE: typeof enUS = {
   qa: qaEnglish,
   languages: {
     'zh-CN': 'Chinesisch (vereinfacht)',
+    'zh-TW': 'Chinesisch (traditionell)',
     'en-US': 'Englisch',
     'ja-JP': 'Japanisch',
     'de-DE': 'Deutsch',
