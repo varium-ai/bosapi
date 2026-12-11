@@ -1,9 +1,9 @@
 # BOS API brand assets
 
 The canonical logo is copied from the official website at
-https://bosapi.net/assets/brand.svg?v=2144318d67f0 (retrieved 2026-11-04).
+https://bosapi.net/assets/favicon.svg (synced 2026-12-11).
 The same SVG is used for the README, application logo and browser favicon.
-`logo.png` is a 1024-pixel raster export of that SVG.
+`logo.png` is a 512-pixel raster export of that SVG.
 
 Official website: https://bosapi.net/
 
