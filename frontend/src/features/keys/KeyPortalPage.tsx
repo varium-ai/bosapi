@@ -109,12 +109,13 @@ export const KeyPortalPage: React.FC = () => {
     }
   })();
   const infoQuery = useQuery({
-    queryKey: ['key-portal-info'],
+    queryKey: ['key-portal-info', info.id ?? info.api_key_id],
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryFn: async () => {
       const res = await apiClient.get('/key-portal/info');
       return res.data?.data;
     },
-    initialData: info,
   });
   const currentInfo = infoQuery.data || info;
   const keyId = currentInfo.id ?? currentInfo.api_key_id;
@@ -231,8 +232,11 @@ export const KeyPortalPage: React.FC = () => {
       {view === 'key-portal' && (
         <div className="announcement-layout">
           <Space direction="vertical" style={{ display: 'flex' }} size="large">
-            <Card title={t('keys.limits_title', 'Quotas & Usage Status')}>
-              <KeyQuotaTable data={currentInfo} loading={infoQuery.isLoading} />
+            <Card
+              title={t('keys.limits_title', 'Quotas & Usage Status')}
+              loading={infoQuery.isFetching}
+            >
+              {!infoQuery.isError && infoQuery.data && <KeyQuotaTable data={infoQuery.data} />}
             </Card>
             <KeyPortalModels keyId={keyId} />
             <Card title={t('key_portal.usage_title', 'Usage at a glance')}>

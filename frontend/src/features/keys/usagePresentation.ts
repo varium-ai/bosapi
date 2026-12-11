@@ -19,6 +19,34 @@ export function quotaFields(period: QuotaPeriod, unit: 'amount' | 'tokens') {
     : { used: `${period}_used_${unit}`, limit: `${period}_quota_${unit}` };
 }
 
+export function quotaResetAt(
+  record: UsageRecord,
+  period: Exclude<QuotaPeriod, 'total'>,
+  now = Date.now(),
+): Date {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const anchorValue = record[`${period}_quota_reset_at`] ?? record.quota_reset_start_at;
+  const anchor = typeof anchorValue === 'string' ? Date.parse(anchorValue) : Number.NaN;
+  if (Number.isFinite(anchor)) {
+    const durations = { daily: dayMs, weekly: 7 * dayMs, monthly: 30 * dayMs };
+    const duration = durations[period];
+    const cycles = Math.max(0, Math.floor((now - anchor) / duration));
+    return new Date(anchor + (cycles + 1) * duration);
+  }
+  const current = new Date(now);
+  if (period === 'daily') {
+    current.setUTCHours(24, 0, 0, 0);
+  } else if (period === 'weekly') {
+    const daysUntilMonday = (8 - current.getUTCDay()) % 7 || 7;
+    current.setUTCDate(current.getUTCDate() + daysUntilMonday);
+    current.setUTCHours(0, 0, 0, 0);
+  } else {
+    current.setUTCMonth(current.getUTCMonth() + 1, 1);
+    current.setUTCHours(0, 0, 0, 0);
+  }
+  return current;
+}
+
 // Prefer monetary quotas, falling back to tokens; all limits remain in the popover.
 export function primaryQuota(record: UsageRecord): QuotaSummary | null {
   const quotas: QuotaSummary[] = [];

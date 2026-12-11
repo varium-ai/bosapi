@@ -691,6 +691,7 @@ export const zhCN = {
     usage_quota_daily: '日额度',
     usage_quota_weekly: '周额度',
     usage_quota_monthly: '月额度',
+    quota_reset_at: '下次重置',
     usage_period_note: 'GMT+8 · 近30天按最近720小时统计',
     usage_used_limit: '已用 / 上限',
     usage_amount: '金额',

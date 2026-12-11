@@ -725,6 +725,7 @@ export const enUS = {
     usage_quota_daily: 'Daily quota',
     usage_quota_weekly: 'Weekly quota',
     usage_quota_monthly: 'Monthly quota',
+    quota_reset_at: 'Next reset',
     usage_period_note: 'GMT+8 · Last 30 days covers the last 720 hours',
     usage_used_limit: 'Used / Limit',
     usage_amount: 'Amount',

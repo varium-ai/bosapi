@@ -36,7 +36,7 @@ try {
 after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const { buildCCSwitchLink } = require(path.join(temporary, 'features/keys/ccSwitch.js'));
 const { buildClientImportLink } = require(path.join(temporary, 'features/keys/clientImport.js'));
-const { primaryQuota, usageNumber } = require(
+const { primaryQuota, quotaResetAt, usageNumber } = require(
   path.join(temporary, 'features/keys/usagePresentation.js'),
 );
 
@@ -82,6 +82,22 @@ test('quota summary shows the most constrained configured quota, including token
       quota_used_tokens: 90,
     }).unit,
     'amount',
+  );
+});
+
+test('periodic quota reset timestamps follow calendar and anchored cycle boundaries', () => {
+  const now = Date.parse('2026-12-10T10:13:00Z');
+  assert.equal(quotaResetAt({}, 'daily', now).toISOString(), '2026-12-11T00:00:00.000Z');
+  assert.equal(quotaResetAt({}, 'weekly', now).toISOString(), '2026-12-14T00:00:00.000Z');
+  const anchored = { quota_reset_start_at: '2026-12-09T04:52:55.050Z' };
+  assert.equal(quotaResetAt(anchored, 'daily', now).toISOString(), '2026-12-11T04:52:55.050Z');
+  assert.equal(
+    quotaResetAt(
+      { ...anchored, weekly_quota_reset_at: '2026-12-10T12:00:00Z' },
+      'weekly',
+      now,
+    ).toISOString(),
+    '2026-12-17T12:00:00.000Z',
   );
 });
 

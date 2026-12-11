@@ -1263,6 +1263,7 @@ export const jaJP: typeof enUS = {
     usage_quota_daily: '日次上限',
     usage_quota_weekly: '週次上限',
     usage_quota_monthly: '月次上限',
+    quota_reset_at: '次回リセット',
     usage_period_note: 'GMT+8 · 過去30日間は直近720時間',
     usage_used_limit: '使用済み / 上限',
     usage_amount: '金額',

@@ -1291,6 +1291,7 @@ export const esES: typeof enUS = {
     usage_quota_daily: 'Cuota diaria',
     usage_quota_weekly: 'Cuota semanal',
     usage_quota_monthly: 'Cuota mensual',
+    quota_reset_at: 'Próximo reinicio',
     usage_period_note: 'GMT+8 · Los últimos 30 días abarcan las últimas 720 horas',
     usage_used_limit: 'Usado / Límite',
     usage_amount: 'Importe',

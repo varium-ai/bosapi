@@ -1,5 +1,6 @@
 import { Table, Typography } from 'antd';
 import { useI18n } from '../../i18n';
+import { quotaResetAt } from './usagePresentation';
 
 type Period = 'daily' | 'weekly' | 'monthly';
 type QuotaField =
@@ -13,6 +14,10 @@ type QuotaField =
   | 'quota_used_amount';
 export type KeyQuotaData = Partial<Record<QuotaField, number | string | null>> & {
   usage_stats_status?: string;
+  quota_reset_start_at?: string | null;
+  daily_quota_reset_at?: string | null;
+  weekly_quota_reset_at?: string | null;
+  monthly_quota_reset_at?: string | null;
 };
 
 export function KeyQuotaTable({
@@ -22,7 +27,7 @@ export function KeyQuotaTable({
   data: KeyQuotaData;
   loading?: boolean;
 }) {
-  const { t, formatCurrency, formatTokens } = useI18n();
+  const { t, formatCurrency, formatTokens, formatDateTime } = useI18n();
   const statisticsReady =
     !data.usage_stats_status ||
     ['ready', 'refreshing', 'refresh_failed'].includes(data.usage_stats_status);
@@ -36,6 +41,10 @@ export function KeyQuotaTable({
       period,
       label: t(`keys.period_badge_${period}`),
       hasLimit: tokenLimit != null || amountLimit != null,
+      resetAt:
+        period === 'total' || (tokenLimit == null && amountLimit == null)
+          ? null
+          : formatDateTime(quotaResetAt(data, period)),
       tokenLimit: tokenLimit != null ? formatTokens(tokenLimit) : t('keys.unlimited'),
       tokenUsed: available
         ? formatTokens(
@@ -70,6 +79,11 @@ export function KeyQuotaTable({
             <div className="console-quota-period">
               <Typography.Text strong={row.hasLimit}>{label}</Typography.Text>
               {row.hasLimit && <span className="console-chip">{t('keys.limits_configured')}</span>}
+              {row.resetAt && (
+                <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                  {t('keys.quota_reset_at', 'Reset')}: {row.resetAt}
+                </Typography.Text>
+              )}
             </div>
           ),
         },

@@ -1301,6 +1301,7 @@ export const deDE: typeof enUS = {
     usage_quota_daily: 'Tageskontingent',
     usage_quota_weekly: 'Wochenkontingent',
     usage_quota_monthly: 'Monatskontingent',
+    quota_reset_at: 'Nächster Reset',
     usage_period_note: 'GMT+8 · Letzte 30 Tage entsprechen den letzten 720 Stunden',
     usage_used_limit: 'Verbraucht / Limit',
     usage_amount: 'Betrag',
