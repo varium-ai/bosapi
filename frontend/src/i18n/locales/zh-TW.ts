@@ -697,6 +697,7 @@ export const zhTW = {
     usage_quota_daily: '每日配額',
     usage_quota_weekly: '每週配額',
     usage_quota_monthly: '每月配額',
+    quota_reset_at: '下次重設',
     usage_period_note: 'GMT+8 · 近30天按最近720小時統計',
     usage_used_limit: '已用 / 上限',
     usage_amount: '金額',
