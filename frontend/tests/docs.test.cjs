@@ -360,7 +360,7 @@ test('coding agents use local official brand assets with recorded provenance', (
   );
 });
 
-test('selected client coverage excludes removed tools', () => {
+test('selected client coverage includes supported tools and excludes removed tools', () => {
   const required = [
     'codex-desktop',
     'claude-code',
@@ -370,6 +370,9 @@ test('selected client coverage excludes removed tools', () => {
     'openclaw',
     'opencode',
     'cursor',
+    'gemini-cli',
+    'aider',
+    'continue',
   ];
   for (const pages of [docPages]) {
     for (const slug of required) {
@@ -391,13 +394,64 @@ test('selected client coverage excludes removed tools', () => {
     );
     assert.doesNotMatch(
       JSON.stringify(clients),
-      /deepseek-harness|WorkBuddy|Trae|Cherry Studio|CC Switch|cc-switch|Gemini CLI|gemini-cli|Aider/i,
+      /deepseek-harness|WorkBuddy|Trae|Cherry Studio|CC Switch|cc-switch/i,
     );
     assert.match(
       JSON.stringify(pages.find(page => page.slug === 'claude-desktop')),
       /Configure Third-Party Inference/,
     );
   }
+});
+
+test('new agent guides publish distinct endpoints and use placeholder-only credentials', () => {
+  const connection = { origin: 'https://gateway.example/proxy', model: 'test/model' };
+  const clients = docPages.find(page => page.slug === 'coding-agents');
+  const cards = clients.sections
+    .flatMap(section => section.blocks)
+    .find(block => block.type === 'cards');
+  for (const slug of ['gemini-cli', 'aider', 'continue']) {
+    assert.ok(
+      cards.items.some(card => card.href === `/docs/${slug}`),
+      slug,
+    );
+    assert.equal(
+      new Set(docPages.find(page => page.slug === slug).sections.map(section => section.id)).size,
+      4,
+      slug,
+    );
+  }
+
+  function configure(slug) {
+    return docPages
+      .find(page => page.slug === slug)
+      .sections.find(section => section.id === 'configure')
+      .blocks.flatMap(block =>
+        block.type === 'code'
+          ? [block.code]
+          : block.type === 'tabs'
+            ? block.tabs.map(tab => tab.code)
+            : [],
+      )
+      .map(code => fillSnippet(code, connection));
+  }
+
+  const gemini = configure('gemini-cli');
+  const aider = configure('aider');
+  assert.equal(gemini.length, 2);
+  assert.equal(aider.length, 2);
+  for (const snippet of gemini) {
+    assert.match(snippet, /GOOGLE_GEMINI_BASE_URL ?= ?"https:\/\/gateway\.example\/proxy"/);
+    assert.match(snippet, /GEMINI_API_KEY ?= ?"YOUR_BOS_API_KEY"/);
+    assert.match(snippet, /gemini --model "test\/model"/);
+  }
+  for (const snippet of aider) {
+    assert.match(snippet, /OPENAI_API_BASE ?= ?"https:\/\/gateway\.example\/proxy\/v1"/);
+    assert.match(snippet, /OPENAI_API_KEY ?= ?"YOUR_BOS_API_KEY"/);
+    assert.match(snippet, /aider --model "openai\/test\/model"/);
+  }
+  const [continueConfig] = configure('continue');
+  assert.match(continueConfig, /apiBase: "https:\/\/gateway\.example\/proxy\/v1"/);
+  assert.match(continueConfig, /apiKey: \$\{\{ secrets\.BOS_API_KEY \}\}/);
 });
 
 test('desktop and terminal instructions have distinct credential lifetimes', () => {

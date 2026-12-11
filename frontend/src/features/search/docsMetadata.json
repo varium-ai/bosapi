@@ -634,6 +634,90 @@
     "description": ["OpenCode", "OpenCode"]
   },
   {
+    "href": "/docs/gemini-cli",
+    "name": ["Gemini CLI", "Gemini CLI"],
+    "description": [
+      "Connect Gemini CLI to the gateway using the Gemini API and a BOS API Key.",
+      "Connect Gemini CLI to the gateway using the Gemini API and a BOS API Key."
+    ]
+  },
+  {
+    "href": "/docs/gemini-cli#requirements",
+    "name": ["Before you start", "Before you start"],
+    "description": ["Gemini CLI", "Gemini CLI"]
+  },
+  {
+    "href": "/docs/gemini-cli#install",
+    "name": ["Install Gemini CLI", "Install Gemini CLI"],
+    "description": ["Gemini CLI", "Gemini CLI"]
+  },
+  {
+    "href": "/docs/gemini-cli#configure",
+    "name": ["Set the gateway origin and Key", "Set the gateway origin and Key"],
+    "description": ["Gemini CLI", "Gemini CLI"]
+  },
+  {
+    "href": "/docs/gemini-cli#verify",
+    "name": ["Verify the connection", "Verify the connection"],
+    "description": ["Gemini CLI", "Gemini CLI"]
+  },
+  {
+    "href": "/docs/aider",
+    "name": ["Aider", "Aider"],
+    "description": [
+      "Use Aider with the gateway’s OpenAI-compatible Chat Completions endpoint.",
+      "Use Aider with the gateway’s OpenAI-compatible Chat Completions endpoint."
+    ]
+  },
+  {
+    "href": "/docs/aider#requirements",
+    "name": ["Before you start", "Before you start"],
+    "description": ["Aider", "Aider"]
+  },
+  {
+    "href": "/docs/aider#install",
+    "name": ["Install Aider", "Install Aider"],
+    "description": ["Aider", "Aider"]
+  },
+  {
+    "href": "/docs/aider#configure",
+    "name": ["Select the OpenAI-compatible provider", "Select the OpenAI-compatible provider"],
+    "description": ["Aider", "Aider"]
+  },
+  {
+    "href": "/docs/aider#verify",
+    "name": ["Verify the connection", "Verify the connection"],
+    "description": ["Aider", "Aider"]
+  },
+  {
+    "href": "/docs/continue",
+    "name": ["Continue.dev", "Continue.dev"],
+    "description": [
+      "Configure a local Continue model for the gateway’s OpenAI-compatible endpoint.",
+      "Configure a local Continue model for the gateway’s OpenAI-compatible endpoint."
+    ]
+  },
+  {
+    "href": "/docs/continue#requirements",
+    "name": ["Before you start", "Before you start"],
+    "description": ["Continue.dev", "Continue.dev"]
+  },
+  {
+    "href": "/docs/continue#install",
+    "name": ["Install Continue", "Install Continue"],
+    "description": ["Continue.dev", "Continue.dev"]
+  },
+  {
+    "href": "/docs/continue#configure",
+    "name": ["Add an OpenAI-compatible model", "Add an OpenAI-compatible model"],
+    "description": ["Continue.dev", "Continue.dev"]
+  },
+  {
+    "href": "/docs/continue#verify",
+    "name": ["Verify the connection", "Verify the connection"],
+    "description": ["Continue.dev", "Continue.dev"]
+  },
+  {
     "href": "/docs/cursor",
     "name": ["Cursor", "Cursor"],
     "description": [
