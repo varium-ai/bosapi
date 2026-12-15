@@ -1,0 +1,110 @@
+.key-quota-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.key-quota-period {
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+}
+
+.key-quota-period .ant-typography h5,
+.key-quota-period h5.ant-typography {
+  margin: 0 0 16px;
+}
+
+.key-quota-meters {
+  display: grid;
+  gap: 20px;
+}
+
+.key-quota-meter {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.key-quota-values {
+  flex: 1;
+  min-width: 0;
+}
+
+.key-quota-values dl {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-quota-values dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.key-quota-values dt {
+  color: #737373;
+}
+
+.key-quota-values dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.key-quota-token {
+  min-width: 0;
+}
+
+.key-quota-token-progress {
+  margin-top: 8px;
+  border-radius: 6px;
+  cursor: help;
+}
+
+.key-quota-token-progress:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 4px;
+}
+
+.key-quota-token-details {
+  min-width: 220px;
+}
+
+.key-quota-reset {
+  display: block;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e5e5;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .key-quota-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .key-quota-period {
+    padding: 16px;
+  }
+
+  .key-quota-meter {
+    gap: 12px;
+  }
+}
+
+.key-quota-remaining-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.key-quota-remaining-label > span:first-child {
+  color: #737373;
+  font-size: 12px;
+}

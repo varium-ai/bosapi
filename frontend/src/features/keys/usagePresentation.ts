@@ -13,6 +13,15 @@ export function usageNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+export function quotaProgressColor(percent: number | null): string {
+  if (percent === null || !Number.isFinite(percent) || percent < 0) return '#d9d9d9';
+  if (percent >= 100) return '#ef4444';
+  if (percent >= 95) return '#f97316';
+  if (percent >= 75) return '#eab308';
+  if (percent >= 50) return '#22c55e';
+  return '#1677ff';
+}
+
 export function quotaFields(period: QuotaPeriod, unit: 'amount' | 'tokens') {
   return period === 'total'
     ? { used: `quota_used_${unit}`, limit: `quota_${unit}` }

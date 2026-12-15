@@ -113,6 +113,20 @@ const server = await createServer({
               status: 'active',
               key_prefix: 'sk-demo',
               key_suffix: 'demo',
+              usage_stats_status: 'ready',
+              daily_quota_amount: 10,
+              daily_used_amount: 2.5,
+              daily_quota_tokens: 1000000,
+              daily_used_tokens: 350000,
+              weekly_quota_amount: 50,
+              weekly_used_amount: 42,
+              weekly_used_tokens: 2400000,
+              monthly_quota_amount: 200,
+              monthly_used_amount: 200,
+              monthly_used_tokens: 12000000,
+              quota_amount: 1000,
+              quota_used_amount: 375,
+              quota_used_tokens: 22000000,
             });
           if (url.pathname === '/api/v1/key-portal/models')
             return respond({ items: ['bos-chat', 'bos-reasoning', 'gemini-demo'] });

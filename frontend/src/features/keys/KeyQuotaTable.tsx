@@ -52,12 +52,15 @@ export function KeyQuotaTable({
               0,
           )
         : '-',
-      amountLimit: amountLimit != null ? formatCurrency(amountLimit) : t('keys.unlimited'),
+      amountLimit:
+        amountLimit != null
+          ? formatCurrency(amountLimit, { decimals: 2, minDecimals: 2 })
+          : t('keys.unlimited'),
       amountUsed: available
         ? formatCurrency(
             data[period === 'total' ? 'quota_used_amount' : (`${period}_used_amount` as const)] ??
               0,
-            { decimals: 4 },
+            { decimals: 2, minDecimals: 2 },
           )
         : '-',
     };

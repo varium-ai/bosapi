@@ -66,7 +66,7 @@ export function KeyUsageSummary({
                       loading={loading}
                       formatter={() =>
                         metric === 'cost_amount'
-                          ? formatCurrency(value, { decimals: 6 })
+                          ? formatCurrency(value, { decimals: 2, minDecimals: 2 })
                           : formatNumber(value)
                       }
                     />
@@ -99,7 +99,8 @@ export function KeyUsageSummary({
                   dataIndex: 'cost_amount',
                   width: 140,
                   align: 'right',
-                  render: (value: number | string) => formatCurrency(value, { decimals: 6 }),
+                  render: (value: number | string) =>
+                    formatCurrency(value, { decimals: 2, minDecimals: 2 }),
                 },
               ]}
             />

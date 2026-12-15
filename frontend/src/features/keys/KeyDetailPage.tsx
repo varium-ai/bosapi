@@ -28,7 +28,7 @@ import { RequestIDLink } from '../requestlogs/RequestIDLink';
 import { ConnectionSettings } from '../common/ConnectionSettings';
 import { LoadError, PageHelp, StatusTag } from '../common/ConsoleUX';
 import { KeySecretActions } from './KeySecretActions';
-import { KeyQuotaTable } from './KeyQuotaTable';
+import { KeyQuotaOverview } from './KeyQuotaOverview';
 import { KeyIPActivity } from './KeyIPActivity';
 import { KeyUsageSummary, type UsagePeriod, type UsagePoint } from './KeyUsageSummary';
 import { useAdminKeyUsageRecords } from './useAdminKeyUsageRecords';
@@ -116,7 +116,7 @@ export const KeyDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { keyId } = useParams();
   const id = Number(keyId);
-  const { formatDateTime, t } = useI18n();
+  const { formatDateTime, formatCurrency, t } = useI18n();
   const queryClient = useQueryClient();
   const [editVisible, setEditVisible] = useState(false);
   const [editForm] = Form.useForm();
@@ -429,7 +429,7 @@ export const KeyDetailPage: React.FC = () => {
                   }
                 />
               )}
-              <KeyQuotaTable data={keyData} />
+              <KeyQuotaOverview data={keyData} />
             </>
           )}
           {section === 'overview' && (
@@ -564,7 +564,8 @@ export const KeyDetailPage: React.FC = () => {
                         dataIndex: 'cost_amount',
                         width: 140,
                         align: 'right' as const,
-                        render: (value: number) => `$${Number(value || 0).toFixed(6)}`,
+                        render: (value: number) =>
+                          formatCurrency(value ?? 0, { decimals: 2, minDecimals: 2 }),
                       },
                     ]}
                   />
