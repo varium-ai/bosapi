@@ -35,7 +35,7 @@ func NormalizeCodexInstructions(root map[string]json.RawMessage) error {
 		if len(kept) > 0 {
 			return conversionError(path+".role", "system messages must precede other input items")
 		}
-		if err := codexInstructionFields(item, path, "type", "role", "content"); err != nil {
+		if err := codexInstructionFields(item, path, "type", "role", "content", "id"); err != nil {
 			return err
 		}
 		if kind := item["type"]; len(kind) > 0 && !bytes.Equal(bytes.TrimSpace(kind), []byte(`"message"`)) {

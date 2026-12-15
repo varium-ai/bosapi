@@ -866,3 +866,41 @@ func TestGatewayQuotaSettlementStopsRetryingCanceledContext(t *testing.T) {
 		t.Fatalf("canceled settlement kept retrying: attempts=%d records=%d", len(repository.attemptIDs), len(repository.records))
 	}
 }
+
+func TestGatewayQuotaDoesNotBlockModelDiscovery(t *testing.T) {
+	a, _, secret := newQuotaTestApp(t, false, int64Ptr(10), nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	started := make(chan struct{})
+	released := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(released) }) }
+	defer release()
+	a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		close(started)
+		select {
+		case <-released:
+			return quotaUpstreamResponse(false), nil
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	})}
+	handler := a.routes()
+	first := serveQuotaRequest(handler, quotaTestRequest(ctx, secret, "active", false))
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("first request did not reach upstream")
+	}
+	for _, path := range []string{"/v1/models", "/models", "/v1beta/models"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer "+secret)
+		done := serveQuotaRequest(handler, req)
+		resp := waitQuotaResponse(t, ctx, done)
+		if resp.Code != http.StatusOK {
+			t.Fatalf("GET %s while inference in-flight: status=%d body=%s", path, resp.Code, resp.Body.String())
+		}
+	}
+	release()
+	assertQuotaResponse(t, waitQuotaResponse(t, ctx, first), http.StatusOK)
+}

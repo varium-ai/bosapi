@@ -1,0 +1,21 @@
+http:
+  routers:
+    bosapi:
+      rule: "Host(`gateway.example.com`)"
+      entryPoints:
+        - websecure
+      service: bosapi
+      tls: {}
+  services:
+    bosapi:
+      loadBalancer:
+        responseForwarding:
+          flushInterval: -1ms
+        servers:
+          - url: http://127.0.0.1:18080
+
+tls:
+  certificates:
+    # Replace both paths with the certificate and key for the public hostname.
+    - certFile: /etc/traefik/certs/gateway.example.com.crt
+      keyFile: /etc/traefik/certs/gateway.example.com.key

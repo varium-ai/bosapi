@@ -34,4 +34,7 @@ export const agentBrands: Record<string, { name: string; file: string }[]> = {
       file: 'opencode.svg',
     },
   ],
+  'gemini-cli': [{ name: 'Gemini CLI', file: 'gemini-cli.svg' }],
+  aider: [{ name: 'Aider', file: 'aider.svg' }],
+  continue: [{ name: 'Continue.dev', file: 'continue.png' }],
 };

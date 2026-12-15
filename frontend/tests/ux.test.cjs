@@ -568,3 +568,19 @@ test('installation telemetry dates follow UTC midnight and year boundaries', () 
     );
   }
 });
+
+test('console shell and server startup expose official open-source GitHub links safely', () => {
+  const community = fs.readFileSync(path.join(root, 'src/config/community.ts'), 'utf8');
+  const layout = fs.readFileSync(path.join(root, 'src/app/Layout.tsx'), 'utf8');
+  const accountMenu = fs.readFileSync(path.join(root, 'src/app/AccountMenu.tsx'), 'utf8');
+  const entrypoint = fs.readFileSync(
+    path.join(root, '../backend/internal/server/entrypoint.go'),
+    'utf8',
+  );
+  assert.match(community, /https:\/\/github\.com\/varium-ai\/bosapi/);
+  assert.match(layout, /className="console-github-link"/);
+  assert.match(layout, /key:\s*'external:github'/);
+  assert.match(accountMenu, /key:\s*'github'/);
+  assert.match(entrypoint, /"server\.community"/);
+  assert.match(entrypoint, /https:\/\/github\.com\/varium-ai\/bosapi/);
+});

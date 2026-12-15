@@ -50,6 +50,33 @@
       "page": "https://openclaw.ai/",
       "url": "https://openclaw.ai/favicon.svg",
       "sha256": "fa7e2ec07ebfa696bcc8c27d7e36425cbb7b1772f6f7f04ce390cf5f1c35cf0e"
+    },
+    {
+      "file": "gemini-cli.svg",
+      "brand": "Gemini CLI",
+      "page": "https://geminicli.com/brand-kit/",
+      "url": "https://geminicli.com/brandassets/gemini-cli-icon_full-color.svg",
+      "sha256": "d2b511e4d9a97bb849526646cf1e7705ffa028a52eb53d847c6c3de1e9a40a73",
+      "retrievedOn": "2026-12-10"
+    },
+    {
+      "file": "aider.svg",
+      "brand": "Aider",
+      "page": "https://github.com/Aider-AI/aider",
+      "url": "https://aider.chat/assets/logo.svg",
+      "sha256": "c2012ba0a3141ef162f6bc6f4cc8cb4ab19444dba0408c975f58ceeda4ed79b1",
+      "retrievedOn": "2026-12-10",
+      "licenseNotice": "licenses/aider.txt",
+      "embeddedFontSource": "https://github.com/svofski/glasstty"
+    },
+    {
+      "file": "continue.png",
+      "brand": "Continue.dev",
+      "page": "https://marketplace.visualstudio.com/items?itemName=Continue.continue",
+      "url": "https://raw.githubusercontent.com/continuedev/continue/main/extensions/vscode/media/icon.png",
+      "sha256": "c615fb9d525937b3610e6ba2965e6f433f3b5d4680e861b90016881d14a7552a",
+      "retrievedOn": "2026-12-10",
+      "licenseNotice": "licenses/continue.txt"
     }
   ]
 }

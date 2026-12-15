@@ -34,7 +34,7 @@ func TestCodexChatSystemInstructions(t *testing.T) {
 
 func TestNormalizeCodexInstructionsPreservesHistory(t *testing.T) {
 	var root map[string]json.RawMessage
-	raw := `{"instructions":"existing","input":[{"role":"system","content":"first"},{"type":"message","role":"system","content":[{"type":"input_text","text":"A"},{"type":"text","text":"B"}]},{"role":"developer","content":"developer"},{"type":"reasoning","encrypted_content":"opaque"},{"type":"function_call","call_id":"call","name":"read","arguments":"{\"n\":9007199254740993}"}],"unknown":{"n":9007199254740993}}`
+	raw := `{"instructions":"existing","input":[{"role":"system","id":"msg_system_1","content":"first"},{"type":"message","role":"system","content":[{"type":"input_text","text":"A"},{"type":"text","text":"B"}]},{"role":"developer","content":"developer"},{"type":"reasoning","encrypted_content":"opaque"},{"type":"function_call","call_id":"call","name":"read","arguments":"{\"n\":9007199254740993}"}],"unknown":{"n":9007199254740993}}`
 	if err := json.Unmarshal([]byte(raw), &root); err != nil {
 		t.Fatal(err)
 	}

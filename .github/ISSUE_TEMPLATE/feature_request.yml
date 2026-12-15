@@ -1,0 +1,40 @@
+name: Feature or Integration Request
+description: Propose a focused improvement, coding-agent integration, or documentation enhancement within the Community Edition scope.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please review [`COMMUNITY_SCOPE.md`](https://github.com/varium-ai/bosapi/blob/main/COMMUNITY_SCOPE.md) first so we can keep proposals aligned with the open-source Community Edition boundaries.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component Area
+      options:
+        - Gateway protocol routing & coding agents (Claude Code, Codex, Cursor, Cline, Gemini CLI)
+        - Upstream provider channels & official OAuth flows
+        - Scoped API Keys, quotas & rate limiting
+        - In-memory credential redaction & local security observations
+        - Web administration console & localization (EN/ZH/JA/DE/ES)
+        - Docker Compose deployment & documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Workflow Pain Point
+      description: What engineering or self-hosting problem are you trying to solve?
+      placeholder: e.g. When connecting <tool/provider> to BOS API, our team needs ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the expected behavior, configuration surface, or protocol compatibility improvement.
+    validations:
+      required: true

@@ -85,6 +85,22 @@ test('quota summary shows the most constrained configured quota, including token
   );
 });
 
+test('periodic quota reset timestamps follow calendar and anchored cycle boundaries', () => {
+  const now = Date.parse('2026-12-10T10:13:00Z');
+  assert.equal(quotaResetAt({}, 'daily', now).toISOString(), '2026-12-11T00:00:00.000Z');
+  assert.equal(quotaResetAt({}, 'weekly', now).toISOString(), '2026-12-14T00:00:00.000Z');
+  const anchored = { quota_reset_start_at: '2026-12-09T04:52:55.050Z' };
+  assert.equal(quotaResetAt(anchored, 'daily', now).toISOString(), '2026-12-11T04:52:55.050Z');
+  assert.equal(
+    quotaResetAt(
+      { ...anchored, weekly_quota_reset_at: '2026-12-10T12:00:00Z' },
+      'weekly',
+      now,
+    ).toISOString(),
+    '2026-12-17T12:00:00.000Z',
+  );
+});
+
 test('usage cell uses rolling usage instead of relabeling calendar-month or total values', () => {
   const source = fs.readFileSync(path.join(root, 'src/features/keys/KeyUsageCell.tsx'), 'utf8');
   assert.match(source, /money\(record.usage_30d_amount\)/);
@@ -339,20 +355,4 @@ test('successful key save waits for both requests and returns the confirmed resu
   );
   assert.deepEqual(calls, ['limits', 'key']);
   assert.deepEqual(result, { updated: true });
-});
-
-test('periodic quota reset timestamps follow calendar and anchored cycle boundaries', () => {
-  const now = Date.parse('2026-12-10T10:13:00Z');
-  assert.equal(quotaResetAt({}, 'daily', now).toISOString(), '2026-12-11T00:00:00.000Z');
-  assert.equal(quotaResetAt({}, 'weekly', now).toISOString(), '2026-12-14T00:00:00.000Z');
-  const anchored = { quota_reset_start_at: '2026-12-09T04:52:55.050Z' };
-  assert.equal(quotaResetAt(anchored, 'daily', now).toISOString(), '2026-12-11T04:52:55.050Z');
-  assert.equal(
-    quotaResetAt(
-      { ...anchored, weekly_quota_reset_at: '2026-12-10T12:00:00Z' },
-      'weekly',
-      now,
-    ).toISOString(),
-    '2026-12-17T12:00:00.000Z',
-  );
 });

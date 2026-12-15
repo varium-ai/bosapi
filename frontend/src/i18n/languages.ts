@@ -2,6 +2,7 @@ import type { SupportedLanguage } from './types';
 
 export const LANGUAGE_OPTIONS = [
   { value: 'zh-CN', labelKey: 'languages.zh-CN', shortLabel: '中文' },
+  { value: 'zh-TW', labelKey: 'languages.zh-TW', shortLabel: '繁中' },
   { value: 'en-US', labelKey: 'languages.en-US', shortLabel: 'EN' },
   { value: 'ja-JP', labelKey: 'languages.ja-JP', shortLabel: '日本語' },
   { value: 'de-DE', labelKey: 'languages.de-DE', shortLabel: 'DE' },
@@ -18,7 +19,14 @@ export function getPreferredLanguage(
 ): SupportedLanguage {
   if (isSupportedLanguage(saved)) return saved;
   for (const language of browserLanguages) {
-    const base = language.toLowerCase().split(/[-_]/)[0];
+    const [base, first, second] = language.toLowerCase().split(/[-_]/);
+    if (base === 'zh') {
+      // An explicit script takes precedence over the region.
+      if (first === 'hant') return 'zh-TW';
+      if (first === 'hans') return 'zh-CN';
+      const region = first?.length === 4 ? second : first;
+      return region === 'tw' || region === 'hk' || region === 'mo' ? 'zh-TW' : 'zh-CN';
+    }
     const match = LANGUAGE_OPTIONS.find(option => option.value.split('-')[0] === base);
     if (match) return match.value;
   }

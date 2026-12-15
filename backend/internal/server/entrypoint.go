@@ -77,6 +77,7 @@ func Run(ctx context.Context, services gateway.BackgroundServices) error {
 	go func() { errs <- server.Serve(mainListener) }()
 	go func() { errs <- callback.Serve(callbackListener) }()
 	logging.Printf(context.Background(), "INFO", "server.started", "gateway_address=%s oauth_callback_address=%s", mainListener.Addr(), callbackListener.Addr())
+	logging.Printf(context.Background(), "INFO", "server.community", "github=%s message=%q", "https://github.com/varium-ai/bosapi", "Enjoying BOS API? Star us on GitHub to support open-source self-hosted AI infrastructure.")
 
 	signalCtx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

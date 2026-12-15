@@ -1,4 +1,4 @@
-export type SupportedLanguage = 'zh-CN' | 'en-US' | 'ja-JP' | 'de-DE' | 'es-ES';
+export type SupportedLanguage = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'de-DE' | 'es-ES';
 export type SupportedTimezone =
   | 'local'
   | 'UTC'

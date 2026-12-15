@@ -804,6 +804,24 @@ export const docPages: DocPage[] = [
                 icon: 'opencode',
               },
               {
+                title: 'Gemini CLI',
+                text: 'Select API-key authentication and use the gateway origin for the Gemini API.',
+                href: '/docs/gemini-cli',
+                icon: 'gemini-cli',
+              },
+              {
+                title: 'Aider',
+                text: 'Use the OpenAI-compatible endpoint and prefix your model ID with openai/.',
+                href: '/docs/aider',
+                icon: 'aider',
+              },
+              {
+                title: 'Continue.dev',
+                text: 'Configure an OpenAI-compatible model in your local Continue configuration.',
+                href: '/docs/continue',
+                icon: 'continue',
+              },
+              {
                 title: 'Cursor',
                 text: 'Use a custom OpenAI Base URL only if your Cursor version exposes that control.',
                 href: '/docs/cursor',
@@ -1827,6 +1845,213 @@ export const docPages: DocPage[] = [
         title: 'Official reference: opencode.ai',
         url: 'https://opencode.ai/docs/config/',
       },
+    ],
+  },
+  {
+    slug: 'gemini-cli',
+    title: 'Gemini CLI',
+    description: 'Connect Gemini CLI to the gateway using the Gemini API and a BOS API Key.',
+    group: 'Coding agents',
+    audience: 'Developers',
+    icon: 'gemini-cli',
+    sections: [
+      {
+        id: 'requirements',
+        title: 'Before you start',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Use a BOS API Key and an administrator-authorized model that supports the Gemini API. Use only a gateway approved by your organization.',
+          },
+        ],
+      },
+      {
+        id: 'install',
+        title: 'Install Gemini CLI',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Follow the official Gemini CLI installation instructions. Use the Gemini API key sign-in option, not Google login or Vertex AI.',
+          },
+        ],
+      },
+      {
+        id: 'configure',
+        title: 'Set the gateway origin and Key',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Replace the Key and model placeholders locally in the terminal that launches Gemini CLI. Use the gateway origin without /v1 or /v1beta; the client supplies the API version path. Use HTTPS except for a local loopback gateway.',
+          },
+          {
+            type: 'tabs',
+            tabs: [
+              {
+                label: 'macOS / Linux',
+                language: 'bash',
+                code: 'export GOOGLE_GEMINI_BASE_URL="{{origin}}"\nexport GOOGLE_GENAI_API_VERSION="v1beta"\nexport GEMINI_API_KEY="YOUR_BOS_API_KEY"\ngemini --model "{{model}}"',
+              },
+              {
+                label: 'Windows PowerShell',
+                language: 'powershell',
+                code: '$env:GOOGLE_GEMINI_BASE_URL = "{{origin}}"\n$env:GOOGLE_GENAI_API_VERSION = "v1beta"\n$env:GEMINI_API_KEY = "YOUR_BOS_API_KEY"\ngemini --model "{{model}}"',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'verify',
+        title: 'Verify the connection',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Ask the client to reply with BOS_OK without tools. Match the time and model in [Usage Details](/docs/usage-logs) before trying tool calls. Close the configured terminal or restore its previous variables when finished.',
+          },
+        ],
+      },
+    ],
+    sources: [
+      {
+        title: 'Gemini CLI configuration reference',
+        url: 'https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/configuration.md',
+      },
+    ],
+  },
+  {
+    slug: 'aider',
+    title: 'Aider',
+    description: 'Use Aider with the gateway’s OpenAI-compatible Chat Completions endpoint.',
+    group: 'Coding agents',
+    audience: 'Developers',
+    icon: 'aider',
+    protocol: 'chat',
+    sections: [
+      {
+        id: 'requirements',
+        title: 'Before you start',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Use a BOS API Key and an administrator-authorized Chat Completions model. Start in a disposable project or a clean working tree.',
+          },
+        ],
+      },
+      {
+        id: 'install',
+        title: 'Install Aider',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Follow the official Aider installation guide, then open a terminal in the test project.',
+          },
+        ],
+      },
+      {
+        id: 'configure',
+        title: 'Select the OpenAI-compatible provider',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Replace the Key and model placeholders locally. Include /v1 in the base URL. The openai/ prefix selects the provider in Aider; keep the rest of the model ID exactly as supplied by your administrator.',
+          },
+          {
+            type: 'tabs',
+            tabs: [
+              {
+                label: 'macOS / Linux',
+                language: 'bash',
+                code: 'export OPENAI_API_BASE="{{baseUrl}}"\nexport OPENAI_API_KEY="YOUR_BOS_API_KEY"\naider --model "openai/{{model}}"',
+              },
+              {
+                label: 'Windows PowerShell',
+                language: 'powershell',
+                code: '$env:OPENAI_API_BASE = "{{baseUrl}}"\n$env:OPENAI_API_KEY = "YOUR_BOS_API_KEY"\naider --model "openai/{{model}}"',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'verify',
+        title: 'Verify the connection',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Start with a no-edit request and match the model and time in [Usage Details](/docs/usage-logs). Test edits separately. Close the configured terminal or restore its previous variables when finished.',
+          },
+        ],
+      },
+    ],
+    sources: [
+      {
+        title: 'Aider OpenAI-compatible APIs',
+        url: 'https://aider.chat/docs/llms/openai-compat.html',
+      },
+    ],
+  },
+  {
+    slug: 'continue',
+    title: 'Continue.dev',
+    description: 'Configure a local Continue model for the gateway’s OpenAI-compatible endpoint.',
+    group: 'Coding agents',
+    audience: 'Developers',
+    icon: 'continue',
+    protocol: 'chat',
+    sections: [
+      {
+        id: 'requirements',
+        title: 'Before you start',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Use a BOS API Key and an administrator-authorized Chat Completions model. Keep the Key in your private Continue environment file, not in shared configuration.',
+          },
+        ],
+      },
+      {
+        id: 'install',
+        title: 'Install Continue',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Install Continue using its official instructions and open your local config.yaml from the extension.',
+          },
+        ],
+      },
+      {
+        id: 'configure',
+        title: 'Add an OpenAI-compatible model',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Add the model under the existing models list, or use this example for a new local configuration. In your private `~/.continue/.env` file, add `BOS_API_KEY=YOUR_BOS_API_KEY` and replace the placeholder there only. IDE extensions do not read exports from your terminal.',
+          },
+          {
+            type: 'code',
+            label: 'Local config.yaml',
+            language: 'yaml',
+            code: 'name: BOS API local\nversion: 1.0.0\nschema: v1\nmodels:\n  - name: BOS API\n    provider: openai\n    model: "{{model}}"\n    apiBase: "{{baseUrl}}"\n    apiKey: ${{ secrets.BOS_API_KEY }}',
+          },
+        ],
+      },
+      {
+        id: 'verify',
+        title: 'Verify the connection',
+        blocks: [
+          {
+            type: 'paragraph',
+            text: 'Reload the IDE, select the BOS API model, and send a short chat message without tools or edits. Check the model and time in [Usage Details](/docs/usage-logs). To undo the setup, remove the model and its Key from your local files.',
+          },
+        ],
+      },
+    ],
+    sources: [
+      {
+        title: 'Continue OpenAI-compatible provider',
+        url: 'https://docs.continue.dev/customize/model-providers/top-level/openai',
+      },
+      { title: 'Continue local secrets', url: 'https://docs.continue.dev/faqs' },
     ],
   },
   {

@@ -81,3 +81,44 @@ export const qaChinese: typeof qaEnglish = {
   authorize_next: '模型已保存，下一步请为组织授权，再创建或使用密钥调用。',
   saved_discovery_failed: '渠道已保存，但模型发现失败，请在此重试发现，无需再次创建渠道。',
 };
+
+export const qaTraditionalChinese: typeof qaEnglish = {
+  address_load_error: '目前無法確認 API 位址。分享連線資訊前，請重新載入設定。',
+  trace_empty_help:
+    '請核對 Request ID、請求所屬的部署環境，以及記錄保留期限。查不到記錄不代表呼叫失敗。',
+  smtp_test: '測試已儲存的 SMTP 連線',
+  smtp_test_help:
+    '請先儲存變更。測試只會檢查連線和驗證，不會寄送電子郵件，也不會確認郵件能否送達。',
+  smtp_test_failed: '連線測試失敗，請檢查已儲存的主機、連接埠、憑證和 TLS 支援。',
+  smtp_test_ok: '已透過 TLS 成功連線並完成驗證。尚未測試郵件能否送達。',
+  smtp_test_plain: '已成功建立未加密的連線。尚未測試郵件能否送達。',
+
+  route_target_required: '請至少選取一個短請求或長請求的通道。',
+  route_no_channels: '請先建立通道，再選取路由目標。',
+  configure_channels: '設定通道',
+  route_save_error:
+    '無法儲存路由。請檢查目標通道、模型和規則名稱後再試一次。已保留目前輸入的內容。',
+  address_check: '分享連線資訊前，請先確認 API 位址',
+  address_help:
+    '尚未設定對外 API 位址。請聯絡超級管理員，發布用戶端使用的位址。若此控制台的網域也提供閘道服務，請先驗證 /v1 路徑再使用；獨立的 Proxy 可能使用不同位址。',
+  configure_address: '設定 API 位址',
+  no_access:
+    '在所選組織和通道的限制下，目前沒有可呼叫的模型。可以先建立金鑰，但要設定通道和組織授權後才能呼叫模型。',
+  configure_access: '設定組織授權',
+  probe_latency: '最近一次健康檢查所需時間',
+  probe_help:
+    '最近一次取樣中，MySQL Ping 或 Redis PING 所需的時間。每 {seconds} 秒取樣一次，與已完成請求的平均延遲不同。',
+  install_guide: '主機更新服務安裝指南',
+  recheck: '重新檢查服務狀態',
+  smtp_tls:
+    '連接埠 465 一開始就使用 TLS。其他連接埠（通常為 587）會在伺服器支援時升級為 STARTTLS；以使用者名稱驗證時，必須支援 STARTTLS。內部郵件轉送若未進行驗證，可能不會加密。請使用郵件服務提供的連接埠。',
+  price_unknown: '價格待確認',
+  price_default: '通道預設定價',
+  price_model: '模型獨立定價',
+  price_recorded: '模型已記錄定價',
+  price_note:
+    '費用以通道或模型的設定價格計算，不一定等於上游帳單。未確認的 0 不代表上游免費。模型功能目錄不提供價格。',
+  price_confirm: '請同時設定輸入和輸出價格；若確認某項免費，請明確輸入 0。',
+  authorize_next: '已儲存模型。接下來請授權組織使用這些模型，再建立或使用金鑰。',
+  saved_discovery_failed: '已儲存通道，但未能探索模型。請在這裡重試，不必再建立一個通道。',
+};

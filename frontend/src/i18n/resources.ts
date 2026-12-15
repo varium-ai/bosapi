@@ -15,6 +15,14 @@ const loaders: Record<SupportedLanguage, () => Promise<I18nResources>> = {
     ]);
     return { messages: zhCN, antdLocale };
   },
+  'zh-TW': async () => {
+    const [{ zhTW }, { default: antdLocale }] = await Promise.all([
+      import('./locales/zh-TW'),
+      import('antd/locale/zh_TW'),
+      import('dayjs/locale/zh-tw'),
+    ]);
+    return { messages: zhTW, antdLocale };
+  },
   'en-US': async () => {
     const [{ enUS }, { default: antdLocale }] = await Promise.all([
       import('./locales/en-US'),
