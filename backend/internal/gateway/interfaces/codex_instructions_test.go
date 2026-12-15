@@ -37,7 +37,7 @@ func TestCodexResponsesSystemInstructionsGateway(t *testing.T) {
 				stream := strings.Replace(codexMetadataStream, `"output":[],"usage"`, `"output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}],"usage"`, 1)
 				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
 			})}
-			request := `{"model":"alias","instructions":"existing","input":[{"role":"system","content":"Reply briefly."},` + preservedInput[1:] + `,"stream":false}`
+			request := `{"model":"alias","instructions":"existing","input":[{"role":"system","id":"msg_system_1","content":"Reply briefly."},` + preservedInput[1:] + `,"stream":false}`
 			if streaming {
 				request = strings.Replace(request, `"stream":false`, `"stream":true`, 1)
 			}
