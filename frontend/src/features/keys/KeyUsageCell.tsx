@@ -6,6 +6,7 @@ import {
   primaryQuota,
   displayUsageRecord,
   quotaFields,
+  quotaProgressColor,
   quotaPeriods,
   usageNumber,
   type UsageRecord,
@@ -17,9 +18,9 @@ export const KeyUsageCell: React.FC<{ record: UsageRecord }> = ({ record: rawRec
   const { t, formatCurrency, formatTokens, formatDateTime } = useI18n();
   const { token } = theme.useToken();
   const quota = primaryQuota(record);
-  const money = (value: unknown, decimals = 4, minDecimals = decimals) => {
+  const money = (value: unknown) => {
     const amount = usageNumber(value);
-    return amount === null ? '—' : formatCurrency(amount, { decimals, minDecimals });
+    return amount === null ? '—' : formatCurrency(amount, { decimals: 2, minDecimals: 2 });
   };
   const todayAmount = money(
     record.usage_today_amount === undefined ? record.daily_used_amount : record.usage_today_amount,
@@ -29,7 +30,7 @@ export const KeyUsageCell: React.FC<{ record: UsageRecord }> = ({ record: rawRec
     const fields = quotaFields(period, unit);
     const used = usageNumber(record[fields.used]);
     const limit = usageNumber(record[fields.limit]);
-    const format = unit === 'amount' ? (value: number) => money(value, 4, 2) : formatTokens;
+    const format = unit === 'amount' ? money : formatTokens;
     return (
       <>
         {used === null ? '—' : format(used)}
@@ -123,11 +124,11 @@ export const KeyUsageCell: React.FC<{ record: UsageRecord }> = ({ record: rawRec
               {quota.unit === 'tokens' ? ' (Token)' : ''}:{' '}
             </Typography.Text>
             {quota.unit === 'amount'
-              ? money(quota.used, 4, 2)
+              ? money(quota.used)
               : quota.used === null
                 ? '—'
                 : formatTokens(quota.used)}{' '}
-            / {quota.unit === 'amount' ? money(quota.limit, 2) : formatTokens(quota.limit)}
+            / {quota.unit === 'amount' ? money(quota.limit) : formatTokens(quota.limit)}
           </div>
           {quota.ratio !== null && (
             <Progress
@@ -135,13 +136,7 @@ export const KeyUsageCell: React.FC<{ record: UsageRecord }> = ({ record: rawRec
               showInfo={false}
               size="small"
               status={quota.ratio >= 1 ? 'exception' : 'normal'}
-              strokeColor={
-                quota.ratio >= 1
-                  ? undefined
-                  : quota.ratio >= 0.8
-                    ? 'var(--warning)'
-                    : 'var(--success)'
-              }
+              strokeColor={quotaProgressColor(quota.ratio * 100)}
               className="key-usage-progress"
             />
           )}

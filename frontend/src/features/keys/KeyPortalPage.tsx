@@ -9,7 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { apiClient, logoutKeyPortal } from '../../api/client';
 import { useI18n } from '../../i18n';
-import { KeyQuotaTable } from './KeyQuotaTable';
+import { KeyQuotaOverview } from './KeyQuotaOverview';
 import { KeyIPActivity } from './KeyIPActivity';
 import { useKeyIPUsage } from './useKeyIPUsage';
 import { KeyIPTimeRange } from './KeyIPTimeRange';
@@ -96,7 +96,7 @@ const KeyPortalIPDetails: React.FC<{ ip: string }> = ({ ip }) => {
 
 export const KeyPortalPage: React.FC = () => {
   const location = useLocation();
-  const { t, formatDateTime, formatNumber } = useI18n();
+  const { t, formatDateTime, formatNumber, formatCurrency } = useI18n();
   const [usagePage, setUsagePage] = useState(1);
   const errorPagination = useCursorPagination();
   const errorCursor = errorPagination.cursor;
@@ -109,12 +109,15 @@ export const KeyPortalPage: React.FC = () => {
     }
   })();
   const infoQuery = useQuery({
-    queryKey: ['key-portal-info'],
+    queryKey: ['key-portal-info', info.id ?? info.api_key_id],
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const res = await apiClient.get('/key-portal/info');
       return res.data?.data;
     },
-    initialData: info,
   });
   const currentInfo = infoQuery.data || info;
   const keyId = currentInfo.id ?? currentInfo.api_key_id;
@@ -201,7 +204,7 @@ export const KeyPortalPage: React.FC = () => {
       dataIndex: 'cost_amount',
       width: 140,
       align: 'right' as const,
-      render: (value: number) => `$${Number(value || 0).toFixed(6)}`,
+      render: (value: number) => formatCurrency(value ?? 0, { decimals: 2, minDecimals: 2 }),
     },
   ];
   return (
@@ -231,8 +234,11 @@ export const KeyPortalPage: React.FC = () => {
       {view === 'key-portal' && (
         <div className="announcement-layout">
           <Space direction="vertical" style={{ display: 'flex' }} size="large">
-            <Card title={t('keys.limits_title', 'Quotas & Usage Status')}>
-              <KeyQuotaTable data={currentInfo} loading={infoQuery.isLoading} />
+            <Card
+              title={t('keys.limits_title', 'Quotas & Usage Status')}
+              loading={infoQuery.isLoading}
+            >
+              {!infoQuery.isError && infoQuery.data && <KeyQuotaOverview data={infoQuery.data} />}
             </Card>
             <KeyPortalModels keyId={keyId} />
             <Card title={t('key_portal.usage_title', 'Usage at a glance')}>
