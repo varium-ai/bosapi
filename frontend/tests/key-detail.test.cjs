@@ -371,9 +371,9 @@ test('portal token bars keep details in hover and focus popovers while amounts r
   const bars = elements(tree, node => node.type === 'Progress' && node.props.type === 'line');
   assert.deepEqual(
     bars.map(node => node.props.percent),
-    [80, 100, 0, 100],
+    [20, 0, 0, 0],
   );
-  assert.equal(bars[0].props.format(), '80%');
+  assert.equal(bars[0].props.format(), '20%');
   assert.equal(bars.at(-1).props.status, 'exception');
   assert.equal(elements(tree, node => node.type === 'time').length, 2);
 });
@@ -404,7 +404,7 @@ test('portal unavailable token usage stays unknown while lifetime usage remains 
     });
     const bars = elements(tree, node => node.type === 'Progress');
     assert.equal(bars[0].props.format(), '—');
-    assert.equal(bars[3].props.format(), '25%');
+    assert.equal(bars[3].props.format(), '75%');
     const popovers = elements(tree, node => node.type === 'Popover');
     assert.deepEqual(quotaDetailValues(popovers[0]), [
       'keys.quota_usage_unavailable',
@@ -487,4 +487,24 @@ test('amount circles display remaining quota with usage-based warning colors', (
   )[0];
   assert.equal(circle.props.format().props.children[1].props.children, '—');
   assert.equal(circle.props.strokeColor, '#d9d9d9');
+});
+
+test('token bars display remaining percentages from unused to exhausted quotas', () => {
+  const KeyQuotaOverview = loadQuotaOverview();
+  for (const [limit, used, expected] of [
+    [100, 0, 100],
+    [100, 25, 75],
+    [100, 95, 5],
+    [100, 100, 0],
+    [100, 120, 0],
+    [0, 0, 0],
+  ]) {
+    const tree = KeyQuotaOverview({ data: { quota_tokens: limit, quota_used_tokens: used } });
+    const bar = elements(tree, node => node.type === 'Progress' && node.props.type === 'line').at(
+      -1,
+    );
+    assert.equal(bar.props.percent, expected);
+    assert.equal(bar.props.format(), `${expected}%`);
+    assert.equal(bar.props.status, used >= limit ? 'exception' : 'normal');
+  }
 });

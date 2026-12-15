@@ -49,8 +49,8 @@ export function KeyQuotaOverview({ data }: { data: KeyQuotaData }) {
                       ? formatCurrency(value, { decimals: 2, minDecimals: 2 })
                       : formatTokens(value);
                 const label = unit === 'amount' ? t('keys.usage_amount') : 'Token';
-                const formatPercent = () =>
-                  percent === null ? '—' : `${Number(percent.toFixed(1))}%`;
+                const formatRemainingPercent = () =>
+                  remainingPercent === null ? '—' : `${Number(remainingPercent.toFixed(1))}%`;
                 const strokeColor = quotaProgressColor(percent);
                 const details = (
                   <dl>
@@ -69,10 +69,13 @@ export function KeyQuotaOverview({ data }: { data: KeyQuotaData }) {
                   </dl>
                 );
                 if (unit === 'tokens') {
-                  const progressLabel = limit === null ? t('keys.unlimited') : formatPercent();
+                  const progressLabel =
+                    limit === null ? t('keys.unlimited') : formatRemainingPercent();
                   return (
                     <div className="key-quota-token" key={unit}>
-                      <Typography.Text strong>{label}</Typography.Text>
+                      <Typography.Text strong>
+                        {label} · {t('keys.quota_remaining')}
+                      </Typography.Text>
                       <Popover
                         title={label}
                         content={
@@ -84,11 +87,11 @@ export function KeyQuotaOverview({ data }: { data: KeyQuotaData }) {
                           className="key-quota-token-progress"
                           tabIndex={0}
                           role="img"
-                          aria-label={`${label}: ${progressLabel}`}
+                          aria-label={`${label} ${t('keys.quota_remaining')}: ${progressLabel}`}
                         >
                           <Progress
                             type="line"
-                            percent={percent ?? 0}
+                            percent={remainingPercent ?? 0}
                             status={percent !== null && percent >= 100 ? 'exception' : 'normal'}
                             strokeColor={strokeColor}
                             format={() => progressLabel}
@@ -114,11 +117,7 @@ export function KeyQuotaOverview({ data }: { data: KeyQuotaData }) {
                           format={() => (
                             <span className="key-quota-remaining-label">
                               <span>{t('keys.quota_remaining')}</span>
-                              <span>
-                                {remainingPercent === null
-                                  ? '—'
-                                  : `${Number(remainingPercent.toFixed(1))}%`}
-                              </span>
+                              <span>{formatRemainingPercent()}</span>
                             </span>
                           )}
                         />
