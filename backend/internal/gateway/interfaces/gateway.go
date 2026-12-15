@@ -1323,22 +1323,82 @@ func readRequestModel(r *http.Request) (string, error) {
 	if r.Body == nil || r.Method != http.MethodPost {
 		return "", nil
 	}
+
+	// Large AI requests can carry long histories and Base64 payloads. Read only
+	// enough JSON to locate the model field, then put the consumed bytes back so
+	// downstream handlers still see the complete body.
 	limit := requestBodyLimit(r)
-	payload, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	reader := &requestModelReader{reader: io.LimitReader(r.Body, limit+1)}
+	defer func() {
+		if reader.readErr == nil {
+			restoreRequestBody(r, &reader.consumed)
+		}
+	}()
+	decoder := json.NewDecoder(reader)
+
+	token, err := decoder.Token()
 	if err != nil {
-		return "", err
-	}
-	if int64(len(payload)) > limit {
-		return "", &http.MaxBytesError{Limit: limit}
-	}
-	r.Body = io.NopCloser(bytes.NewReader(payload))
-	var fields struct {
-		Model string `json:"model"`
-	}
-	if json.Unmarshal(payload, &fields) != nil {
+		if reader.readErr != nil {
+			return "", reader.readErr
+		}
 		return "", nil
 	}
-	return fields.Model, nil
+	if delimiter, ok := token.(json.Delim); !ok || delimiter != '{' {
+		return "", nil
+	}
+	for decoder.More() {
+		keyToken, err := decoder.Token()
+		if err != nil {
+			if reader.readErr != nil {
+				return "", reader.readErr
+			}
+			return "", nil
+		}
+		key, ok := keyToken.(string)
+		if !ok {
+			return "", nil
+		}
+		if key == "model" {
+			var value any
+			if err := decoder.Decode(&value); err != nil {
+				if reader.readErr != nil {
+					return "", reader.readErr
+				}
+				return "", nil
+			}
+			model, _ := value.(string)
+			return model, nil
+		}
+		var raw json.RawMessage
+		if err := decoder.Decode(&raw); err != nil {
+			if reader.readErr != nil {
+				return "", reader.readErr
+			}
+			return "", nil
+		}
+	}
+	return "", nil
+}
+
+type requestModelReader struct {
+	reader   io.Reader
+	consumed bytes.Buffer
+	readErr  error
+}
+
+func (reader *requestModelReader) Read(payload []byte) (int, error) {
+	read, err := reader.reader.Read(payload)
+	if read > 0 {
+		reader.consumed.Write(payload[:read])
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		reader.readErr = err
+	}
+	return read, err
+}
+
+func restoreRequestBody(r *http.Request, consumed *bytes.Buffer) {
+	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(consumed.Bytes()), r.Body))
 }
 
 func (a *app) securityEvent(r *http.Request, key apiKey, ruleID, action string, status int, counts ...uint32) {
