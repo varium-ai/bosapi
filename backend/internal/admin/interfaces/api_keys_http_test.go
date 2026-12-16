@@ -14,6 +14,7 @@ import (
 	"bosapi/backend/internal/admin/domain"
 	"bosapi/backend/internal/platform/httpapi"
 	userdomain "bosapi/backend/internal/user/domain"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -484,4 +485,56 @@ func (stub *adminKeyServiceStub) ResetPeriodicQuota(_ context.Context, key, org 
 	stub.periodicCalls++
 	stub.periodicKey, stub.periodicOrg, stub.periodicPeriod = key, org, period
 	return 2, nil
+}
+
+func TestAdminKeySelfResetPermissionsCreateAndPartialUpdate(t *testing.T) {
+	for _, test := range []struct {
+		name, method, path, body string
+		status                   int
+	}{
+		{"create defaults", http.MethodPost, "/admin/keys", `{"name":"example","organization_id":3}`, 201},
+		{"create permissions", http.MethodPost, "/admin/keys", `{"name":"example","organization_id":3,"daily_quota_self_reset_enabled":true,"monthly_quota_self_reset_enabled":true}`, 201},
+		{"disable permission", http.MethodPut, "/admin/keys/7", `{"daily_quota_self_reset_enabled":false}`, 200},
+		{"enable permission", http.MethodPut, "/admin/keys/7", `{"weekly_quota_self_reset_enabled":true}`, 200},
+		{"wrong type", http.MethodPut, "/admin/keys/7", `{"daily_quota_self_reset_enabled":"true"}`, 400},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service := &adminKeyServiceStub{}
+			router := gin.New()
+			router.Use(func(ctx *gin.Context) {
+				ctx.Set("identity", httpapi.Claims{UserID: 19, Role: "org_admin", OrganizationID: 3})
+			})
+			NewAdminKeyHandler(service).RegisterRoutes(router.Group("/admin"))
+			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != test.status {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body)
+			}
+			switch test.name {
+			case "create defaults":
+				if service.created.DailyQuotaSelfResetEnabled || service.created.WeeklyQuotaSelfResetEnabled || service.created.MonthlyQuotaSelfResetEnabled {
+					t.Fatal("permissions must default to false")
+				}
+			case "create permissions":
+				if !service.created.DailyQuotaSelfResetEnabled || service.created.WeeklyQuotaSelfResetEnabled || !service.created.MonthlyQuotaSelfResetEnabled {
+					t.Fatal("create permissions were lost")
+				}
+			case "disable permission", "enable permission":
+				field, value := "daily_quota_self_reset_enabled", false
+				if test.name == "enable permission" {
+					field, value = "weekly_quota_self_reset_enabled", true
+				}
+				if actual, ok := service.updated[field]; !ok || actual != value {
+					t.Fatalf("updates=%v", service.updated)
+				}
+				for _, other := range []string{"daily_quota_self_reset_enabled", "weekly_quota_self_reset_enabled", "monthly_quota_self_reset_enabled"} {
+					if _, present := service.updated[other]; other != field && present {
+						t.Fatalf("omitted permission changed: %s", other)
+					}
+				}
+			}
+		})
+	}
 }

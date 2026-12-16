@@ -1191,6 +1191,16 @@ export const jaJP: typeof enUS = {
     usage_title: '使用量の概要',
   },
   keys: {
+    quota_self_reset_enabled: 'ユーザーによるこの割り当てのリセットを許可',
+    quota_self_reset_help:
+      'この期間にトークン数または金額の上限がある場合に有効です。使用量をリセットし、新しいサイクルを開始します。',
+    quota_self_reset_success: '割り当てをリセットしました',
+    quota_self_reset_confirm:
+      'この期間の使用済みトークン数と金額をリセットし、新しいサイクルを開始しますか？',
+    quota_self_reset_daily: '日次割り当てをリセット',
+    quota_self_reset_weekly: '週次割り当てをリセット',
+    quota_self_reset_monthly: '月次割り当てをリセット',
+
     reset_periodic_quota: '周期使用量をリセット',
     reset_organization_quotas: '組織の全 Key をリセット',
     reset_periodic_success: '周期使用量をリセットしました',

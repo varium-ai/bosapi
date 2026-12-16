@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Popover, Progress, Typography } from 'antd';
 import { useI18n } from '../../i18n';
 import type { KeyQuotaData } from './KeyQuotaTable';
@@ -10,7 +11,13 @@ import {
 } from './usagePresentation';
 import './keyQuotaOverview.css';
 
-export function KeyQuotaOverview({ data }: { data: KeyQuotaData }) {
+export function KeyQuotaOverview({
+  data,
+  renderPeriodAction,
+}: {
+  data: KeyQuotaData;
+  renderPeriodAction?: (period: 'daily' | 'weekly' | 'monthly') => ReactNode;
+}) {
   const { t, formatCurrency, formatTokens, formatDateTime } = useI18n();
   const record = displayUsageRecord(data);
   return (
@@ -22,7 +29,10 @@ export function KeyQuotaOverview({ data }: { data: KeyQuotaData }) {
         const resetAt = hasLimit && period !== 'total' ? quotaResetAt(data, period) : null;
         return (
           <section className="key-quota-period" key={period}>
-            <Typography.Title level={5}>{t(`keys.period_badge_${period}`)}</Typography.Title>
+            <div className="key-quota-period-heading">
+              <Typography.Title level={5}>{t(`keys.period_badge_${period}`)}</Typography.Title>
+              {period !== 'total' && renderPeriodAction?.(period)}
+            </div>
             <div className="key-quota-meters">
               {(['amount', 'tokens'] as const).map(unit => {
                 const fields = quotaFields(period, unit);

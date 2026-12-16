@@ -1218,6 +1218,16 @@ export const esES: typeof enUS = {
     usage_title: 'Resumen de uso',
   },
   keys: {
+    quota_self_reset_enabled: 'Permitir a los usuarios restablecer esta cuota',
+    quota_self_reset_help:
+      'Se aplica cuando el período tiene un límite de tokens o importe. Restablece el uso e inicia un nuevo ciclo.',
+    quota_self_reset_success: 'Cuota restablecida',
+    quota_self_reset_confirm:
+      '¿Restablecer los tokens y el importe usados en este período e iniciar un nuevo ciclo?',
+    quota_self_reset_daily: 'Restablecer cuota diaria',
+    quota_self_reset_weekly: 'Restablecer cuota semanal',
+    quota_self_reset_monthly: 'Restablecer cuota mensual',
+
     reset_periodic_quota: 'Restablecer uso del ciclo',
     reset_organization_quotas: 'Restablecer todas las claves de la organización',
     reset_periodic_success: 'Uso del ciclo restablecido',

@@ -620,6 +620,15 @@ export const zhCN = {
     usage_title: '用量概览',
   },
   keys: {
+    quota_self_reset_enabled: '允许用户自行重置此周期额度',
+    quota_self_reset_help:
+      '配置此周期的 Token 或金额限额后生效。重置会清零已用额度，并开始新的周期。',
+    quota_self_reset_success: '额度已重置',
+    quota_self_reset_confirm: '是否清零此周期已用的 Token 和金额额度，并开始新的周期？',
+    quota_self_reset_daily: '重置日额度',
+    quota_self_reset_weekly: '重置周额度',
+    quota_self_reset_monthly: '重置月额度',
+
     reset_periodic_quota: '重置周期用量',
     reset_organization_quotas: '重置组织全部 Key',
     reset_periodic_success: '周期用量已重置',

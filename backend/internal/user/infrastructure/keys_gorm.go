@@ -25,36 +25,39 @@ import (
 
 // APIKeyRecord is the Gorm persistence model for hash-only gateway keys.
 type APIKeyRecord struct {
-	ID                                                      uint64  `gorm:"primaryKey"`
-	Name                                                    string  `gorm:"size:128;not null"`
-	KeyHash                                                 string  `gorm:"type:varbinary(128);uniqueIndex;not null"`
-	KeyPrefix                                               string  `gorm:"size:24;not null"`
-	KeySuffix                                               string  `gorm:"size:4;not null;default:''"`
-	KeyEncrypted                                            *string `gorm:"column:key_encrypted;type:text"`
-	UserID                                                  uint64  `gorm:"index"` // Legacy column, never used for access or billing.
-	OrganizationID                                          uint64  `gorm:"index;not null"`
-	AllowedProviderIDs                                      string  `gorm:"type:json"`
-	AllowedModels                                           string  `gorm:"type:json"`
-	Status                                                  string  `gorm:"size:24;index;not null"`
-	SecurityInspectionUpstreamEnabled                       bool    `gorm:"column:security_inspection_upstream_enabled;not null;default:true"`
-	SecurityInspectionDownstreamEnabled                     bool    `gorm:"column:security_inspection_downstream_enabled;not null;default:true"`
-	ExpiresAt                                               *time.Time
-	QuotaAmount                                             *float64
-	QuotaTokens                                             *uint64
-	QuotaUsedAmount                                         float64
-	QuotaUsedTokens                                         uint64
-	DailyQuotaAmount, WeeklyQuotaAmount, MonthlyQuotaAmount *float64
+	ID                                                         uint64  `gorm:"primaryKey"`
+	Name                                                       string  `gorm:"size:128;not null"`
+	KeyHash                                                    string  `gorm:"type:varbinary(128);uniqueIndex;not null"`
+	KeyPrefix                                                  string  `gorm:"size:24;not null"`
+	KeySuffix                                                  string  `gorm:"size:4;not null;default:''"`
+	KeyEncrypted                                               *string `gorm:"column:key_encrypted;type:text"`
+	UserID                                                     uint64  `gorm:"index"` // Legacy column, never used for access or billing.
+	OrganizationID                                             uint64  `gorm:"index;not null"`
+	AllowedProviderIDs                                         string  `gorm:"type:json"`
+	AllowedModels                                              string  `gorm:"type:json"`
+	Status                                                     string  `gorm:"size:24;index;not null"`
+	SecurityInspectionUpstreamEnabled                          bool    `gorm:"column:security_inspection_upstream_enabled;not null;default:true"`
+	SecurityInspectionDownstreamEnabled                        bool    `gorm:"column:security_inspection_downstream_enabled;not null;default:true"`
+	ExpiresAt                                                  *time.Time
+	QuotaAmount                                                *float64
+	QuotaTokens                                                *uint64
+	QuotaUsedAmount                                            float64
+	QuotaUsedTokens                                            uint64
+	DailyQuotaSelfResetEnabled                                 bool
+	WeeklyQuotaSelfResetEnabled                                bool
+	MonthlyQuotaSelfResetEnabled                               bool
+	DailyQuotaAmount, WeeklyQuotaAmount, MonthlyQuotaAmount    *float64
 	QuotaResetStartAt                                          *time.Time
 	DailyQuotaResetAt, WeeklyQuotaResetAt, MonthlyQuotaResetAt *time.Time
-	DailyQuotaTokens, WeeklyQuotaTokens, MonthlyQuotaTokens *uint64
-	RateLimit5H                                             *uint32 `gorm:"column:rate_limit_5h"`
-	RateLimit1D                                             *uint32 `gorm:"column:rate_limit_1d"`
-	RateLimit7D                                             *uint32 `gorm:"column:rate_limit_7d"`
-	IPAllowlist                                             string  `gorm:"type:json"`
-	IPBlocklist                                             string  `gorm:"type:json"`
-	LastUsedAt                                              *time.Time
-	CreatedAt                                               time.Time
-	UpdatedAt                                               time.Time
+	DailyQuotaTokens, WeeklyQuotaTokens, MonthlyQuotaTokens    *uint64
+	RateLimit5H                                                *uint32 `gorm:"column:rate_limit_5h"`
+	RateLimit1D                                                *uint32 `gorm:"column:rate_limit_1d"`
+	RateLimit7D                                                *uint32 `gorm:"column:rate_limit_7d"`
+	IPAllowlist                                                string  `gorm:"type:json"`
+	IPBlocklist                                                string  `gorm:"type:json"`
+	LastUsedAt                                                 *time.Time
+	CreatedAt                                                  time.Time
+	UpdatedAt                                                  time.Time
 }
 
 // TableName maps the key entity to its dedicated table.
@@ -566,7 +569,7 @@ func (repository *KeyRepository) DeleteOwned(ctx context.Context, id, userID, or
 
 // UpdateAdminKey applies the administrative edit allowlist within an optional organization boundary.
 func (repository *KeyRepository) UpdateAdminKey(ctx context.Context, id, organizationID uint64, updates map[string]any) error {
-	allowed := map[string]struct{}{"use_calendar_quota_cycles": {}, "expires_at": {}, "status": {}, "security_inspection_upstream_enabled": {}, "security_inspection_downstream_enabled": {}, "name": {}, "organization_id": {}, "allowed_provider_ids": {}, "allowed_models": {}, "quota_amount": {}, "quota_tokens": {}, "quota_reset_start_at": {}, "daily_quota_amount": {}, "weekly_quota_amount": {}, "monthly_quota_amount": {}, "daily_quota_tokens": {}, "weekly_quota_tokens": {}, "monthly_quota_tokens": {}, "ip_allowlist": {}, "updated_at": {}}
+	allowed := map[string]struct{}{"daily_quota_self_reset_enabled": {}, "weekly_quota_self_reset_enabled": {}, "monthly_quota_self_reset_enabled": {}, "use_calendar_quota_cycles": {}, "expires_at": {}, "status": {}, "security_inspection_upstream_enabled": {}, "security_inspection_downstream_enabled": {}, "name": {}, "organization_id": {}, "allowed_provider_ids": {}, "allowed_models": {}, "quota_amount": {}, "quota_tokens": {}, "quota_reset_start_at": {}, "daily_quota_amount": {}, "weekly_quota_amount": {}, "monthly_quota_amount": {}, "daily_quota_tokens": {}, "weekly_quota_tokens": {}, "monthly_quota_tokens": {}, "ip_allowlist": {}, "updated_at": {}}
 	for field := range updates {
 		if _, ok := allowed[field]; !ok {
 			return gorm.ErrInvalidData
@@ -871,7 +874,7 @@ func recordFromDomain(key domain.APIKey) (APIKeyRecord, error) {
 	}
 	providers, _ := json.Marshal(key.AllowedProviderIDs)
 	models, _ := json.Marshal(key.AllowedModels)
-	return APIKeyRecord{ID: key.ID, Name: key.Name, KeyHash: string(hash), KeyPrefix: key.KeyPrefix, KeySuffix: key.KeySuffix, KeyEncrypted: keyEncrypted, UserID: key.UserID, OrganizationID: key.OrganizationID, AllowedProviderIDs: string(providers), AllowedModels: string(models), Status: key.Status, SecurityInspectionUpstreamEnabled: key.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: key.SecurityInspectionDownstreamEnabled, ExpiresAt: key.ExpiresAt, QuotaAmount: key.QuotaAmount, QuotaTokens: uintPtr(key.QuotaTokens), QuotaUsedAmount: key.QuotaUsedAmount, QuotaUsedTokens: uint64(key.QuotaUsedTokens), QuotaResetStartAt: key.QuotaResetStartAt, DailyQuotaResetAt: key.DailyQuotaResetAt, WeeklyQuotaResetAt: key.WeeklyQuotaResetAt, MonthlyQuotaResetAt: key.MonthlyQuotaResetAt, DailyQuotaAmount: key.DailyQuotaAmount, WeeklyQuotaAmount: key.WeeklyQuotaAmount, MonthlyQuotaAmount: key.MonthlyQuotaAmount, DailyQuotaTokens: uintPtr(key.DailyQuotaTokens), WeeklyQuotaTokens: uintPtr(key.WeeklyQuotaTokens), MonthlyQuotaTokens: uintPtr(key.MonthlyQuotaTokens), RateLimit5H: uint32Ptr(key.RateLimit5H), RateLimit1D: uint32Ptr(key.RateLimit1D), RateLimit7D: uint32Ptr(key.RateLimit7D), IPAllowlist: string(allowlist), IPBlocklist: string(blocklist), LastUsedAt: key.LastUsedAt, CreatedAt: key.CreatedAt, UpdatedAt: key.UpdatedAt}, nil
+	return APIKeyRecord{ID: key.ID, Name: key.Name, KeyHash: string(hash), KeyPrefix: key.KeyPrefix, KeySuffix: key.KeySuffix, KeyEncrypted: keyEncrypted, UserID: key.UserID, OrganizationID: key.OrganizationID, AllowedProviderIDs: string(providers), AllowedModels: string(models), Status: key.Status, SecurityInspectionUpstreamEnabled: key.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: key.SecurityInspectionDownstreamEnabled, ExpiresAt: key.ExpiresAt, QuotaAmount: key.QuotaAmount, QuotaTokens: uintPtr(key.QuotaTokens), QuotaUsedAmount: key.QuotaUsedAmount, QuotaUsedTokens: uint64(key.QuotaUsedTokens), QuotaResetStartAt: key.QuotaResetStartAt, DailyQuotaResetAt: key.DailyQuotaResetAt, WeeklyQuotaResetAt: key.WeeklyQuotaResetAt, MonthlyQuotaResetAt: key.MonthlyQuotaResetAt, DailyQuotaSelfResetEnabled: key.DailyQuotaSelfResetEnabled, WeeklyQuotaSelfResetEnabled: key.WeeklyQuotaSelfResetEnabled, MonthlyQuotaSelfResetEnabled: key.MonthlyQuotaSelfResetEnabled, DailyQuotaAmount: key.DailyQuotaAmount, WeeklyQuotaAmount: key.WeeklyQuotaAmount, MonthlyQuotaAmount: key.MonthlyQuotaAmount, DailyQuotaTokens: uintPtr(key.DailyQuotaTokens), WeeklyQuotaTokens: uintPtr(key.WeeklyQuotaTokens), MonthlyQuotaTokens: uintPtr(key.MonthlyQuotaTokens), RateLimit5H: uint32Ptr(key.RateLimit5H), RateLimit1D: uint32Ptr(key.RateLimit1D), RateLimit7D: uint32Ptr(key.RateLimit7D), IPAllowlist: string(allowlist), IPBlocklist: string(blocklist), LastUsedAt: key.LastUsedAt, CreatedAt: key.CreatedAt, UpdatedAt: key.UpdatedAt}, nil
 }
 
 func recordToDomain(record APIKeyRecord) (domain.APIKey, error) {
@@ -902,7 +905,7 @@ func recordToDomain(record APIKeyRecord) (domain.APIKey, error) {
 	if record.KeyEncrypted != nil {
 		keyEncrypted = *record.KeyEncrypted
 	}
-	return domain.APIKey{ID: record.ID, Name: record.Name, KeyHash: hex.EncodeToString([]byte(record.KeyHash)), KeyPrefix: record.KeyPrefix, KeySuffix: record.KeySuffix, KeyEncrypted: keyEncrypted, UserID: record.UserID, OrganizationID: record.OrganizationID, AllowedProviderIDs: providers, AllowedModels: models, Status: record.Status, SecurityInspectionUpstreamEnabled: record.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: record.SecurityInspectionDownstreamEnabled, ExpiresAt: record.ExpiresAt, QuotaAmount: record.QuotaAmount, QuotaTokens: int64Ptr(record.QuotaTokens), QuotaUsedAmount: record.QuotaUsedAmount, QuotaUsedTokens: int64(record.QuotaUsedTokens), QuotaResetStartAt: record.QuotaResetStartAt, DailyQuotaResetAt: record.DailyQuotaResetAt, WeeklyQuotaResetAt: record.WeeklyQuotaResetAt, MonthlyQuotaResetAt: record.MonthlyQuotaResetAt, DailyQuotaAmount: record.DailyQuotaAmount, WeeklyQuotaAmount: record.WeeklyQuotaAmount, MonthlyQuotaAmount: record.MonthlyQuotaAmount, DailyQuotaTokens: int64Ptr(record.DailyQuotaTokens), WeeklyQuotaTokens: int64Ptr(record.WeeklyQuotaTokens), MonthlyQuotaTokens: int64Ptr(record.MonthlyQuotaTokens), RateLimit5H: int64Ptr32(record.RateLimit5H), RateLimit1D: int64Ptr32(record.RateLimit1D), RateLimit7D: int64Ptr32(record.RateLimit7D), IPAllowlist: allowlist, IPBlocklist: blocklist, LastUsedAt: record.LastUsedAt, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}, nil
+	return domain.APIKey{ID: record.ID, Name: record.Name, KeyHash: hex.EncodeToString([]byte(record.KeyHash)), KeyPrefix: record.KeyPrefix, KeySuffix: record.KeySuffix, KeyEncrypted: keyEncrypted, UserID: record.UserID, OrganizationID: record.OrganizationID, AllowedProviderIDs: providers, AllowedModels: models, Status: record.Status, SecurityInspectionUpstreamEnabled: record.SecurityInspectionUpstreamEnabled, SecurityInspectionDownstreamEnabled: record.SecurityInspectionDownstreamEnabled, ExpiresAt: record.ExpiresAt, QuotaAmount: record.QuotaAmount, QuotaTokens: int64Ptr(record.QuotaTokens), QuotaUsedAmount: record.QuotaUsedAmount, QuotaUsedTokens: int64(record.QuotaUsedTokens), QuotaResetStartAt: record.QuotaResetStartAt, DailyQuotaResetAt: record.DailyQuotaResetAt, WeeklyQuotaResetAt: record.WeeklyQuotaResetAt, MonthlyQuotaResetAt: record.MonthlyQuotaResetAt, DailyQuotaSelfResetEnabled: record.DailyQuotaSelfResetEnabled, WeeklyQuotaSelfResetEnabled: record.WeeklyQuotaSelfResetEnabled, MonthlyQuotaSelfResetEnabled: record.MonthlyQuotaSelfResetEnabled, DailyQuotaAmount: record.DailyQuotaAmount, WeeklyQuotaAmount: record.WeeklyQuotaAmount, MonthlyQuotaAmount: record.MonthlyQuotaAmount, DailyQuotaTokens: int64Ptr(record.DailyQuotaTokens), WeeklyQuotaTokens: int64Ptr(record.WeeklyQuotaTokens), MonthlyQuotaTokens: int64Ptr(record.MonthlyQuotaTokens), RateLimit5H: int64Ptr32(record.RateLimit5H), RateLimit1D: int64Ptr32(record.RateLimit1D), RateLimit7D: int64Ptr32(record.RateLimit7D), IPAllowlist: allowlist, IPBlocklist: blocklist, LastUsedAt: record.LastUsedAt, CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt}, nil
 }
 
 func uintPtr(value *int64) *uint64 {

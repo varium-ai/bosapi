@@ -624,6 +624,15 @@ export const zhTW = {
     usage_title: '用量概覽',
   },
   keys: {
+    quota_self_reset_enabled: '允許使用者自行重設此週期額度',
+    quota_self_reset_help:
+      '設定此週期的 Token 或金額上限後生效。重設會清零已用額度，並開始新的週期。',
+    quota_self_reset_success: '額度已重設',
+    quota_self_reset_confirm: '是否清零此週期已用的 Token 和金額額度，並開始新的週期？',
+    quota_self_reset_daily: '重設日額度',
+    quota_self_reset_weekly: '重設週額度',
+    quota_self_reset_monthly: '重設月額度',
+
     reset_periodic_quota: '重設週期用量',
     reset_organization_quotas: '重設組織全部 Key',
     reset_periodic_success: '週期用量已重設',

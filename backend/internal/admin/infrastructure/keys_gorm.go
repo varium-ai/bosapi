@@ -10,6 +10,7 @@ import (
 	adminDomain "bosapi/backend/internal/admin/domain"
 	userdomain "bosapi/backend/internal/user/domain"
 	userinfra "bosapi/backend/internal/user/infrastructure"
+
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -165,4 +166,29 @@ func (repository *AdminKeyRepository) ResetPeriodicQuota(ctx context.Context, id
 		return 0, gorm.ErrRecordNotFound
 	}
 	return result.RowsAffected, nil
+}
+
+// ResetOwnPeriodicQuota checks permission and limits in the same statement as the reset
+// so revoking a permission cannot race with a portal authorization check.
+func (repository *AdminKeyRepository) ResetOwnPeriodicQuota(ctx context.Context, id, organizationID uint64, period string, at time.Time) (bool, error) {
+	if id == 0 || organizationID == 0 {
+		return false, gorm.ErrInvalidData
+	}
+	var permission, resetColumn, limitCondition string
+	switch period {
+	case "daily":
+		permission, resetColumn, limitCondition = "daily_quota_self_reset_enabled", "daily_quota_reset_at", "(daily_quota_tokens IS NOT NULL OR daily_quota_amount IS NOT NULL)"
+	case "weekly":
+		permission, resetColumn, limitCondition = "weekly_quota_self_reset_enabled", "weekly_quota_reset_at", "(weekly_quota_tokens IS NOT NULL OR weekly_quota_amount IS NOT NULL)"
+	case "monthly":
+		permission, resetColumn, limitCondition = "monthly_quota_self_reset_enabled", "monthly_quota_reset_at", "(monthly_quota_tokens IS NOT NULL OR monthly_quota_amount IS NOT NULL)"
+	default:
+		return false, gorm.ErrInvalidData
+	}
+	result := repository.database.WithContext(ctx).Model(&userinfra.APIKeyRecord{}).
+		Where("id = ? AND organization_id = ? AND status = ? AND (expires_at IS NULL OR expires_at > ?)", id, organizationID, "active", at).
+		Where(permission+" = ?", true).Where(limitCondition).
+		Where("EXISTS (SELECT 1 FROM organizations WHERE organizations.id = api_keys.organization_id AND organizations.status = ?)", "active").
+		Update(resetColumn, at.UTC().Truncate(time.Millisecond))
+	return result.RowsAffected > 0, result.Error
 }

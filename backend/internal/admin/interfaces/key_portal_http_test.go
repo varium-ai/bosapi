@@ -339,3 +339,62 @@ func TestKeyPortalInfoRefreshesPeriodicUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type portalSelfResetRepository struct {
+	keyID, organizationID uint64
+	period                string
+	calls                 int
+	allowed               bool
+	err                   error
+}
+
+func (repository *portalSelfResetRepository) ResetOwnPeriodicQuota(_ context.Context, id, org uint64, period string, _ time.Time) (bool, error) {
+	repository.keyID, repository.organizationID, repository.period = id, org, period
+	repository.calls++
+	return repository.allowed, repository.err
+}
+
+func TestKeyPortalQuotaResetUsesSessionScopeAndRejectsUnauthorizedRequests(t *testing.T) {
+	for _, test := range []struct {
+		name, body                     string
+		authenticated, active, allowed bool
+		status, calls                  int
+	}{
+		{"daily", `{"period":"daily","key_id":999,"organization_id":999}`, true, true, true, 200, 1},
+		{"weekly", `{"period":"weekly"}`, true, true, true, 200, 1},
+		{"monthly", `{"period":"monthly"}`, true, true, true, 200, 1},
+		{"no permission", `{"period":"daily"}`, true, true, false, 403, 1},
+		{"no session", `{"period":"daily"}`, false, true, true, 401, 0},
+		{"inactive key", `{"period":"daily"}`, true, false, true, 401, 0},
+		{"all forbidden", `{"period":"all"}`, true, true, true, 400, 0},
+		{"injection rejected", `{"period":"daily; DROP TABLE api_keys"}`, true, true, true, 400, 0},
+		{"empty period", `{}`, true, true, true, 400, 0},
+		{"malformed body", `{`, true, true, true, 400, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			keys := &stubKeyPortalRepository{key: userdomain.APIKey{ID: 42, OrganizationID: 7}, active: test.active}
+			repository := &portalSelfResetRepository{allowed: test.allowed}
+			handler := NewKeyPortalHandler(keys, []byte("quota-reset-test-signing-secret"), nil, nil, nil)
+			handler.WithQuotaSelfResetService(adminapp.NewKeyQuotaSelfResetService(repository))
+			router := gin.New()
+			handler.RegisterRoutes(router.Group("/key-portal"))
+			request := httptest.NewRequest(http.MethodPost, "/key-portal/reset-periodic-quota", bytes.NewBufferString(test.body))
+			request.Header.Set("Content-Type", "application/json")
+			if test.authenticated {
+				token, _, err := handler.issueSession(keys.key, time.Now().UTC())
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.Header.Set("Authorization", "Bearer "+token)
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != test.status || repository.calls != test.calls {
+				t.Fatalf("status=%d body=%s calls=%d", response.Code, response.Body, repository.calls)
+			}
+			if repository.calls > 0 && (repository.keyID != 42 || repository.organizationID != 7) {
+				t.Fatalf("foreign scope: %+v", repository)
+			}
+		})
+	}
+}

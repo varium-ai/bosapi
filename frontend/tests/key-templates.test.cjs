@@ -104,3 +104,17 @@ test('batch import hides unsupported rolling and concurrency fields while keepin
   assert.match(imported, /showRollingLimits=\{false\}/);
   assert.match(imported, /showTokenLimits=\{true\}/);
 });
+
+test('quota reset permissions survive templates and import and default to disabled', () => {
+  const settings = getKeyTemplateSettings({
+    organization_id: 3,
+    daily_quota_self_reset_enabled: true,
+    monthly_quota_self_reset_enabled: true,
+  });
+  assert.equal(settings.daily_quota_self_reset_enabled, true);
+  assert.equal(settings.weekly_quota_self_reset_enabled, false);
+  assert.equal(settings.monthly_quota_self_reset_enabled, true);
+  const switched = { ...settings, ...getKeyTemplateSettings({ organization_id: 3 }) };
+  for (const period of ['daily', 'weekly', 'monthly'])
+    assert.equal(switched[`${period}_quota_self_reset_enabled`], false);
+});

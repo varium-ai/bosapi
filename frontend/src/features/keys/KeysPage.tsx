@@ -193,6 +193,9 @@ export const KeysPage: React.FC = () => {
         daily_quota_tokens: values.daily_quota_tokens ?? null,
         weekly_quota_tokens: values.weekly_quota_tokens ?? null,
         monthly_quota_tokens: values.monthly_quota_tokens ?? null,
+        daily_quota_self_reset_enabled: values.daily_quota_self_reset_enabled ?? false,
+        weekly_quota_self_reset_enabled: values.weekly_quota_self_reset_enabled ?? false,
+        monthly_quota_self_reset_enabled: values.monthly_quota_self_reset_enabled ?? false,
         ip_allowlist: values.ip_allowlist || [],
         ip_blocklist: values.ip_blocklist || [],
       };
@@ -403,6 +406,10 @@ export const KeysPage: React.FC = () => {
         daily_quota_tokens: values.daily_quota_tokens ?? null,
         weekly_quota_tokens: values.weekly_quota_tokens ?? null,
         monthly_quota_tokens: values.monthly_quota_tokens ?? null,
+        daily_quota_self_reset_enabled: values.daily_quota_self_reset_enabled ?? false,
+        weekly_quota_self_reset_enabled: values.weekly_quota_self_reset_enabled ?? false,
+        monthly_quota_self_reset_enabled: values.monthly_quota_self_reset_enabled ?? false,
+
         ip_allowlist: values.ip_allowlist || [],
         security_inspection_upstream_enabled: values.security_inspection_upstream_enabled ?? true,
         security_inspection_downstream_enabled:
@@ -494,6 +501,9 @@ export const KeysPage: React.FC = () => {
       daily_quota_tokens: record.daily_quota_tokens,
       weekly_quota_tokens: record.weekly_quota_tokens,
       monthly_quota_tokens: record.monthly_quota_tokens,
+      daily_quota_self_reset_enabled: record.daily_quota_self_reset_enabled ?? false,
+      weekly_quota_self_reset_enabled: record.weekly_quota_self_reset_enabled ?? false,
+      monthly_quota_self_reset_enabled: record.monthly_quota_self_reset_enabled ?? false,
       quota_5h: rolling?.quota_5h ?? null,
       quota_1d: rolling?.quota_1d ?? null,
       quota_7d: rolling?.quota_7d ?? null,
