@@ -296,6 +296,12 @@ BOS API's original source code is released under the [MIT License](LICENSE). Thi
 
 ---
 
+## Community & acknowledgements
+
+- **[LINUX DO](https://linux.do/)** — Official community partner and open-source developer forum. Thank you to the LINUX DO community for feedback, testing, and support.
+
+---
+
 ## Support & star history
 
 If **BOS API** helps you keep raw master API keys off developer laptops, route Claude Code or Codex across a squad, or audit LLM token spend on your own server, please consider giving this repository a **Star** on GitHub—it directly helps more engineering teams discover self-hosted AI security.
