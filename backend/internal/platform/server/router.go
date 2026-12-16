@@ -125,6 +125,7 @@ func NewPortalRouter(database *gorm.DB, jwtSecret []byte, accessTTL, refreshTTL 
 		adminapp.NewAdminErrorService(admininfra.NewAdminErrorRepository(database)),
 		adminapp.NewSecurityEventService(admininfra.NewSecurityEventRepository(database, geoResolver)),
 	)
+	keyPortal.WithQuotaSelfResetService(adminapp.NewKeyQuotaSelfResetService(admininfra.NewAdminKeyRepository(database)))
 	keyPortal.WithModelCatalog(gatewayinfra.NewModelCatalogRepository(database))
 	keyPortal.RegisterPublicRoutes(auth)
 	keyPortalGroup := api.Group("/key-portal")

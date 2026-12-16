@@ -17,6 +17,7 @@ import (
 	"bosapi/backend/internal/platform/httpapi"
 	"bosapi/backend/internal/platform/logging"
 	userdomain "bosapi/backend/internal/user/domain"
+
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -91,7 +92,7 @@ func (handler *AdminKeyHandler) createBatch(ctx *gin.Context) {
 	inputs := make([]application.AdminKeyInput, 0, len(request.Names))
 	for _, name := range request.Names {
 		inputs = append(inputs, application.AdminKeyInput{Name: name, Status: request.Status, OrganizationID: request.OrganizationID, AllowedProviderIDs: request.AllowedProviderIDs, AllowedModels: request.AllowedModels,
-			ExpiresAt: request.ExpiresAt, QuotaAmount: request.QuotaAmount, QuotaTokens: request.QuotaTokens, QuotaResetStartAt: request.QuotaResetStartAt, DailyQuotaAmount: request.DailyQuotaAmount, WeeklyQuotaAmount: request.WeeklyQuotaAmount, MonthlyQuotaAmount: request.MonthlyQuotaAmount,
+			ExpiresAt: request.ExpiresAt, QuotaAmount: request.QuotaAmount, QuotaTokens: request.QuotaTokens, QuotaResetStartAt: request.QuotaResetStartAt, DailyQuotaSelfResetEnabled: request.DailyQuotaSelfResetEnabled, WeeklyQuotaSelfResetEnabled: request.WeeklyQuotaSelfResetEnabled, MonthlyQuotaSelfResetEnabled: request.MonthlyQuotaSelfResetEnabled, DailyQuotaAmount: request.DailyQuotaAmount, WeeklyQuotaAmount: request.WeeklyQuotaAmount, MonthlyQuotaAmount: request.MonthlyQuotaAmount,
 			DailyQuotaTokens: request.DailyQuotaTokens, WeeklyQuotaTokens: request.WeeklyQuotaTokens, MonthlyQuotaTokens: request.MonthlyQuotaTokens,
 			RateLimit5H: request.RateLimit5H, RateLimit1D: request.RateLimit1D, RateLimit7D: request.RateLimit7D, IPAllowlist: request.IPAllowlist, IPBlocklist: request.IPBlocklist})
 	}
@@ -158,7 +159,7 @@ func (handler *AdminKeyHandler) importKeys(ctx *gin.Context) {
 			OrganizationID: request.OrganizationID,
 			ExpiresAt:      request.ExpiresAt,
 			QuotaAmount:    request.QuotaAmount, QuotaTokens: request.QuotaTokens,
-			QuotaResetStartAt: request.QuotaResetStartAt, DailyQuotaAmount: request.DailyQuotaAmount, WeeklyQuotaAmount: request.WeeklyQuotaAmount, MonthlyQuotaAmount: request.MonthlyQuotaAmount,
+			QuotaResetStartAt: request.QuotaResetStartAt, DailyQuotaSelfResetEnabled: request.DailyQuotaSelfResetEnabled, WeeklyQuotaSelfResetEnabled: request.WeeklyQuotaSelfResetEnabled, MonthlyQuotaSelfResetEnabled: request.MonthlyQuotaSelfResetEnabled, DailyQuotaAmount: request.DailyQuotaAmount, WeeklyQuotaAmount: request.WeeklyQuotaAmount, MonthlyQuotaAmount: request.MonthlyQuotaAmount,
 			DailyQuotaTokens: request.DailyQuotaTokens, WeeklyQuotaTokens: request.WeeklyQuotaTokens, MonthlyQuotaTokens: request.MonthlyQuotaTokens,
 			RateLimit5H: request.RateLimit5H, RateLimit1D: request.RateLimit1D, RateLimit7D: request.RateLimit7D,
 			IPAllowlist: request.IPAllowlist, IPBlocklist: request.IPBlocklist,
@@ -207,6 +208,9 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 		SecurityInspectionDownstreamEnabled *bool           `json:"security_inspection_downstream_enabled"`
 		QuotaAmount                         **float64       `json:"quota_amount"`
 		QuotaTokens                         **int64         `json:"quota_tokens"`
+		DailyQuotaSelfResetEnabled          *bool           `json:"daily_quota_self_reset_enabled"`
+		WeeklyQuotaSelfResetEnabled         *bool           `json:"weekly_quota_self_reset_enabled"`
+		MonthlyQuotaSelfResetEnabled        *bool           `json:"monthly_quota_self_reset_enabled"`
 		DailyQuotaAmount                    **float64       `json:"daily_quota_amount"`
 		WeeklyQuotaAmount                   **float64       `json:"weekly_quota_amount"`
 		MonthlyQuotaAmount                  **float64       `json:"monthly_quota_amount"`
@@ -269,6 +273,15 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 		}
 		updates["expires_at"] = expiresAt
 	}
+	if request.DailyQuotaSelfResetEnabled != nil {
+		updates["daily_quota_self_reset_enabled"] = *request.DailyQuotaSelfResetEnabled
+	}
+	if request.WeeklyQuotaSelfResetEnabled != nil {
+		updates["weekly_quota_self_reset_enabled"] = *request.WeeklyQuotaSelfResetEnabled
+	}
+	if request.MonthlyQuotaSelfResetEnabled != nil {
+		updates["monthly_quota_self_reset_enabled"] = *request.MonthlyQuotaSelfResetEnabled
+	}
 	if request.Name != nil {
 		updates["name"] = strings.TrimSpace(*request.Name)
 	}
@@ -306,28 +319,31 @@ func (handler *AdminKeyHandler) create(ctx *gin.Context) {
 		return
 	}
 	var request struct {
-		Status             string     `json:"status" binding:"omitempty,oneof=active disabled"`
-		Name               string     `json:"name" binding:"required"`
-		APIKey             string     `json:"api_key"`
-		UserID             uint64     `json:"-"`
-		AllowedProviderIDs []uint64   `json:"allowed_provider_ids"`
-		AllowedModels      []string   `json:"allowed_models"`
-		OrganizationID     uint64     `json:"organization_id" binding:"required"`
-		ExpiresAt          *time.Time `json:"expires_at"`
-		QuotaAmount        *float64   `json:"quota_amount"`
-		QuotaTokens        *int64     `json:"quota_tokens"`
-		QuotaResetStartAt  *time.Time `json:"quota_reset_start_at"`
-		DailyQuotaAmount   *float64   `json:"daily_quota_amount"`
-		WeeklyQuotaAmount  *float64   `json:"weekly_quota_amount"`
-		MonthlyQuotaAmount *float64   `json:"monthly_quota_amount"`
-		DailyQuotaTokens   *int64     `json:"daily_quota_tokens"`
-		WeeklyQuotaTokens  *int64     `json:"weekly_quota_tokens"`
-		MonthlyQuotaTokens *int64     `json:"monthly_quota_tokens"`
-		RateLimit5H        *int64     `json:"rate_limit_5h"`
-		RateLimit1D        *int64     `json:"rate_limit_1d"`
-		RateLimit7D        *int64     `json:"rate_limit_7d"`
-		IPAllowlist        []string   `json:"ip_allowlist"`
-		IPBlocklist        []string   `json:"ip_blocklist"`
+		Status                       string     `json:"status" binding:"omitempty,oneof=active disabled"`
+		Name                         string     `json:"name" binding:"required"`
+		APIKey                       string     `json:"api_key"`
+		UserID                       uint64     `json:"-"`
+		AllowedProviderIDs           []uint64   `json:"allowed_provider_ids"`
+		AllowedModels                []string   `json:"allowed_models"`
+		OrganizationID               uint64     `json:"organization_id" binding:"required"`
+		ExpiresAt                    *time.Time `json:"expires_at"`
+		QuotaAmount                  *float64   `json:"quota_amount"`
+		QuotaTokens                  *int64     `json:"quota_tokens"`
+		QuotaResetStartAt            *time.Time `json:"quota_reset_start_at"`
+		DailyQuotaSelfResetEnabled   bool       `json:"daily_quota_self_reset_enabled"`
+		WeeklyQuotaSelfResetEnabled  bool       `json:"weekly_quota_self_reset_enabled"`
+		MonthlyQuotaSelfResetEnabled bool       `json:"monthly_quota_self_reset_enabled"`
+		DailyQuotaAmount             *float64   `json:"daily_quota_amount"`
+		WeeklyQuotaAmount            *float64   `json:"weekly_quota_amount"`
+		MonthlyQuotaAmount           *float64   `json:"monthly_quota_amount"`
+		DailyQuotaTokens             *int64     `json:"daily_quota_tokens"`
+		WeeklyQuotaTokens            *int64     `json:"weekly_quota_tokens"`
+		MonthlyQuotaTokens           *int64     `json:"monthly_quota_tokens"`
+		RateLimit5H                  *int64     `json:"rate_limit_5h"`
+		RateLimit1D                  *int64     `json:"rate_limit_1d"`
+		RateLimit7D                  *int64     `json:"rate_limit_7d"`
+		IPAllowlist                  []string   `json:"ip_allowlist"`
+		IPBlocklist                  []string   `json:"ip_blocklist"`
 	}
 	if err := ctx.ShouldBindJSON(&request); err != nil {
 		logging.Printf(ctx.Request.Context(), "WARN", "admin.api_key.create_invalid", "actor_id=%d error=%v", claims.UserID, err)
@@ -349,7 +365,7 @@ func (handler *AdminKeyHandler) create(ctx *gin.Context) {
 		httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "api key is invalid")
 		return
 	}
-	created, err := handler.service.Create(ctx.Request.Context(), application.AdminKeyInput{Status: request.Status, Name: request.Name, APIKey: request.APIKey, UserID: request.UserID, OrganizationID: request.OrganizationID, AllowedProviderIDs: request.AllowedProviderIDs, AllowedModels: request.AllowedModels, ExpiresAt: request.ExpiresAt, QuotaAmount: request.QuotaAmount, QuotaTokens: request.QuotaTokens, QuotaResetStartAt: request.QuotaResetStartAt, DailyQuotaAmount: request.DailyQuotaAmount, WeeklyQuotaAmount: request.WeeklyQuotaAmount, MonthlyQuotaAmount: request.MonthlyQuotaAmount, DailyQuotaTokens: request.DailyQuotaTokens, WeeklyQuotaTokens: request.WeeklyQuotaTokens, MonthlyQuotaTokens: request.MonthlyQuotaTokens, RateLimit5H: request.RateLimit5H, RateLimit1D: request.RateLimit1D, RateLimit7D: request.RateLimit7D, IPAllowlist: request.IPAllowlist, IPBlocklist: request.IPBlocklist})
+	created, err := handler.service.Create(ctx.Request.Context(), application.AdminKeyInput{Status: request.Status, Name: request.Name, APIKey: request.APIKey, UserID: request.UserID, OrganizationID: request.OrganizationID, AllowedProviderIDs: request.AllowedProviderIDs, AllowedModels: request.AllowedModels, ExpiresAt: request.ExpiresAt, QuotaAmount: request.QuotaAmount, QuotaTokens: request.QuotaTokens, QuotaResetStartAt: request.QuotaResetStartAt, DailyQuotaSelfResetEnabled: request.DailyQuotaSelfResetEnabled, WeeklyQuotaSelfResetEnabled: request.WeeklyQuotaSelfResetEnabled, MonthlyQuotaSelfResetEnabled: request.MonthlyQuotaSelfResetEnabled, DailyQuotaAmount: request.DailyQuotaAmount, WeeklyQuotaAmount: request.WeeklyQuotaAmount, MonthlyQuotaAmount: request.MonthlyQuotaAmount, DailyQuotaTokens: request.DailyQuotaTokens, WeeklyQuotaTokens: request.WeeklyQuotaTokens, MonthlyQuotaTokens: request.MonthlyQuotaTokens, RateLimit5H: request.RateLimit5H, RateLimit1D: request.RateLimit1D, RateLimit7D: request.RateLimit7D, IPAllowlist: request.IPAllowlist, IPBlocklist: request.IPBlocklist})
 	if err != nil {
 		logging.Printf(ctx.Request.Context(), "ERROR", "admin.api_key.create_failed", "organization_id=%d user_id=%d actor_id=%d name=%q error=%v", request.OrganizationID, request.UserID, claims.UserID, request.Name, err)
 		keyFailure(ctx, err)

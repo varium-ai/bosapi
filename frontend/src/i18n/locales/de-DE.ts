@@ -1228,6 +1228,16 @@ export const deDE: typeof enUS = {
     usage_title: 'Nutzungsübersicht',
   },
   keys: {
+    quota_self_reset_enabled: 'Benutzern erlauben, dieses Kontingent zurückzusetzen',
+    quota_self_reset_help:
+      'Gilt bei einem Token- oder Betragslimit für diesen Zeitraum. Setzt die Nutzung zurück und startet einen neuen Zyklus.',
+    quota_self_reset_success: 'Kontingent zurückgesetzt',
+    quota_self_reset_confirm:
+      'Verbrauchte Tokens und Betrag für diesen Zeitraum zurücksetzen und einen neuen Zyklus starten?',
+    quota_self_reset_daily: 'Tageskontingent zurücksetzen',
+    quota_self_reset_weekly: 'Wochenkontingent zurücksetzen',
+    quota_self_reset_monthly: 'Monatskontingent zurücksetzen',
+
     reset_periodic_quota: 'Zyklusnutzung zurücksetzen',
     reset_organization_quotas: 'Alle Organisations-Keys zurücksetzen',
     reset_periodic_success: 'Zyklusnutzung zurückgesetzt',

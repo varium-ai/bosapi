@@ -650,6 +650,15 @@ export const enUS = {
     usage_title: 'Usage at a glance',
   },
   keys: {
+    quota_self_reset_enabled: 'Allow users to reset this quota',
+    quota_self_reset_help:
+      'Applies when this period has a token or amount limit. Resets used quota and starts a new cycle.',
+    quota_self_reset_success: 'Quota reset successfully',
+    quota_self_reset_confirm: 'Reset used tokens and amount for this period and start a new cycle?',
+    quota_self_reset_daily: 'Reset daily quota',
+    quota_self_reset_weekly: 'Reset weekly quota',
+    quota_self_reset_monthly: 'Reset monthly quota',
+
     reset_periodic_quota: 'Reset cycle usage',
     reset_organization_quotas: 'Reset all organization keys',
     reset_periodic_success: 'Cycle usage reset',

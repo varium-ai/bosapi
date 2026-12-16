@@ -3,12 +3,13 @@ import { CursorPagination } from '../common/CursorPagination';
 import { useCursorPagination } from '../common/useCursorPagination';
 import { compactKey } from '../common/display';
 import React, { useState } from 'react';
-import { Button, Card, Space, Table, Typography } from 'antd';
+import { Button, Card, Popconfirm, Space, Table, Typography, message } from 'antd';
 import { KeyOutlined, LogoutOutlined } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useLocation } from 'react-router-dom';
 import { apiClient, logoutKeyPortal } from '../../api/client';
 import { useI18n } from '../../i18n';
+import { quotaSelfResetPeriods } from './quotaSelfReset';
 import { KeyQuotaOverview } from './KeyQuotaOverview';
 import { KeyIPActivity } from './KeyIPActivity';
 import { useKeyIPUsage } from './useKeyIPUsage';
@@ -117,6 +118,16 @@ export const KeyPortalPage: React.FC = () => {
     queryFn: async () => {
       const res = await apiClient.get('/key-portal/info');
       return res.data?.data;
+    },
+  });
+  const queryClient = useQueryClient();
+  const resetQuota = useMutation({
+    mutationFn: async (period: 'daily' | 'weekly' | 'monthly') => {
+      await apiClient.post('/key-portal/reset-periodic-quota', { period });
+    },
+    onSuccess: async () => {
+      message.success(t('keys.quota_self_reset_success', 'Quota reset successfully'));
+      await queryClient.invalidateQueries({ queryKey: ['key-portal-info'] });
     },
   });
   const currentInfo = infoQuery.data || info;
@@ -238,7 +249,32 @@ export const KeyPortalPage: React.FC = () => {
               title={t('keys.limits_title', 'Quotas & Usage Status')}
               loading={infoQuery.isLoading}
             >
-              {!infoQuery.isError && infoQuery.data && <KeyQuotaOverview data={infoQuery.data} />}
+              {!infoQuery.isError && infoQuery.data && (
+                <KeyQuotaOverview
+                  data={infoQuery.data}
+                  renderPeriodAction={period =>
+                    quotaSelfResetPeriods(infoQuery.data).includes(period) ? (
+                      <Popconfirm
+                        title={t(`keys.quota_self_reset_${period}`, `Reset ${period} quota`)}
+                        description={t(
+                          'keys.quota_self_reset_confirm',
+                          'Reset used tokens and amount for this period and start a new cycle?',
+                        )}
+                        onConfirm={() => resetQuota.mutateAsync(period)}
+                        disabled={resetQuota.isPending}
+                      >
+                        <Button
+                          size="small"
+                          disabled={resetQuota.isPending}
+                          loading={resetQuota.isPending && resetQuota.variables === period}
+                        >
+                          {t(`keys.quota_self_reset_${period}`, `Reset ${period} quota`)}
+                        </Button>
+                      </Popconfirm>
+                    ) : null
+                  }
+                />
+              )}
             </Card>
             <KeyPortalModels keyId={keyId} />
             <Card title={t('key_portal.usage_title', 'Usage at a glance')}>

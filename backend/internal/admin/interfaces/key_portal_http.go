@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"strconv"
@@ -19,7 +20,9 @@ import (
 	gatewayinfra "bosapi/backend/internal/gateway/infrastructure"
 	"bosapi/backend/internal/platform/errorcode"
 	"bosapi/backend/internal/platform/httpapi"
+	"bosapi/backend/internal/platform/logging"
 	userdomain "bosapi/backend/internal/user/domain"
+
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -44,15 +47,16 @@ type keyPortalModelCatalog interface {
 	ListAvailableModelsForKey(context.Context, uint64, []uint64, []string, ...string) ([]gatewayinfra.AvailableModel, error)
 }
 
-// KeyPortalHandler exposes read-only, key-scoped dashboard data.
+// KeyPortalHandler exposes key-scoped dashboard data and authorized quota resets.
 type KeyPortalHandler struct {
-	keys     keyPortalRepository
-	models   keyPortalModelCatalog
-	secret   []byte
-	usage    *adminapp.AdminUsageService
-	ipUsage  *adminapp.AdminUsageService
-	errors   *adminapp.AdminErrorService
-	security *adminapp.SecurityEventService
+	quotaSelfReset *adminapp.KeyQuotaSelfResetService
+	keys           keyPortalRepository
+	models         keyPortalModelCatalog
+	secret         []byte
+	usage          *adminapp.AdminUsageService
+	ipUsage        *adminapp.AdminUsageService
+	errors         *adminapp.AdminErrorService
+	security       *adminapp.SecurityEventService
 }
 
 func NewKeyPortalHandler(keys keyPortalRepository, secret []byte, usage *adminapp.AdminUsageService, errors *adminapp.AdminErrorService, security *adminapp.SecurityEventService) *KeyPortalHandler {
@@ -78,9 +82,15 @@ func (handler *KeyPortalHandler) RegisterPublicRoutes(group *gin.RouterGroup) {
 	group.POST("/key-logout", handler.logout)
 }
 
+// WithQuotaSelfResetService enables permission-checked resets for portal sessions.
+func (handler *KeyPortalHandler) WithQuotaSelfResetService(service *adminapp.KeyQuotaSelfResetService) {
+	handler.quotaSelfReset = service
+}
+
 func (handler *KeyPortalHandler) RegisterRoutes(group *gin.RouterGroup) {
 	group.Use(handler.authenticate())
 	group.GET("/info", handler.info)
+	group.POST("/reset-periodic-quota", handler.resetOwnPeriodicQuota)
 	if handler.models != nil {
 		group.GET("/models", handler.listModels)
 	}
@@ -269,7 +279,10 @@ func (handler *KeyPortalHandler) sessionResponse(accessToken string, key userdom
 	redacted := key.Redacted()
 	identity := gin.H{
 		"api_key_id": key.ID, "organization_id": key.OrganizationID, "name": key.Name, "key_prefix": key.KeyPrefix, "role": keyPortalRole,
-		"quota_tokens": redacted.QuotaTokens, "quota_amount": redacted.QuotaAmount,
+		"daily_quota_self_reset_enabled":   redacted.DailyQuotaSelfResetEnabled,
+		"weekly_quota_self_reset_enabled":  redacted.WeeklyQuotaSelfResetEnabled,
+		"monthly_quota_self_reset_enabled": redacted.MonthlyQuotaSelfResetEnabled,
+		"quota_tokens":                     redacted.QuotaTokens, "quota_amount": redacted.QuotaAmount,
 		"daily_quota_tokens": redacted.DailyQuotaTokens, "daily_quota_amount": redacted.DailyQuotaAmount,
 		"weekly_quota_tokens": redacted.WeeklyQuotaTokens, "weekly_quota_amount": redacted.WeeklyQuotaAmount,
 		"monthly_quota_tokens": redacted.MonthlyQuotaTokens, "monthly_quota_amount": redacted.MonthlyQuotaAmount,
@@ -443,4 +456,37 @@ func (handler *KeyPortalHandler) listSecurityEvents(ctx *gin.Context) {
 		return
 	}
 	httpapi.WriteSuccess(ctx, 200, gin.H{"items": items, "page": page, "page_size": size, "total": total})
+}
+
+func (handler *KeyPortalHandler) resetOwnPeriodicQuota(ctx *gin.Context) {
+	var request struct {
+		Period string `json:"period" binding:"required,oneof=daily weekly monthly"`
+	}
+	if err := ctx.ShouldBindJSON(&request); err != nil {
+		httpapi.WriteError(ctx, http.StatusBadRequest, errorcode.InvalidRequest, "period must be daily, weekly, or monthly")
+		return
+	}
+	key, ok := keyPortalKey(ctx)
+	if !ok {
+		httpapi.WriteError(ctx, http.StatusUnauthorized, errorcode.Unauthorized, "authentication is required")
+		return
+	}
+	if handler.quotaSelfReset == nil {
+		httpapi.WriteError(ctx, http.StatusServiceUnavailable, errorcode.InternalError, "quota reset is unavailable")
+		return
+	}
+	err := handler.quotaSelfReset.Reset(ctx.Request.Context(), key.ID, key.OrganizationID, request.Period)
+	if errors.Is(err, adminapp.ErrQuotaSelfResetForbidden) {
+		httpapi.WriteError(ctx, http.StatusForbidden, errorcode.Forbidden, "quota self reset is not permitted")
+		return
+	}
+	if err != nil {
+		httpapi.WriteError(ctx, http.StatusInternalServerError, errorcode.InternalError, "quota reset failed")
+		return
+	}
+	logging.Printf(ctx.Request.Context(), "INFO", "key_portal.periodic_quota_reset", "key_id=%d organization_id=%d period=%s", key.ID, key.OrganizationID, request.Period)
+	ctx.Header("Cache-Control", "no-store")
+	httpapi.WriteSuccess(ctx, http.StatusOK, struct {
+		Period string `json:"period"`
+	}{request.Period})
 }

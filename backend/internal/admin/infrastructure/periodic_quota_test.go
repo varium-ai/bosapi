@@ -97,3 +97,44 @@ func TestResetPeriodicQuotaRejectsUnscopedBulkUpdate(t *testing.T) {
 		t.Fatalf("invalid period err=%v", err)
 	}
 }
+
+func TestResetOwnPeriodicQuotaAtomicallyChecksScopePermissionAndLimits(t *testing.T) {
+	for _, period := range []string{"daily", "weekly", "monthly"} {
+		for _, rows := range []int64{0, 1} {
+			t.Run(period+string(rune('0'+rows)), func(t *testing.T) {
+				sqlDB, mock, err := sqlmock.New()
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer sqlDB.Close()
+				db, err := gorm.Open(mysql.New(mysql.Config{Conn: sqlDB, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				at := time.Now().UTC()
+				query := "UPDATE `api_keys` SET `" + period + "_quota_reset_at`=?,`updated_at`=? WHERE (id = ? AND organization_id = ? AND status = ? AND (expires_at IS NULL OR expires_at > ?)) AND " + period + "_quota_self_reset_enabled = ? AND ((" + period + "_quota_tokens IS NOT NULL OR " + period + "_quota_amount IS NOT NULL)) AND (EXISTS (SELECT 1 FROM organizations WHERE organizations.id = api_keys.organization_id AND organizations.status = ?))"
+				mock.ExpectBegin()
+				mock.ExpectExec(regexp.QuoteMeta(query)).WithArgs(at.Truncate(time.Millisecond), sqlmock.AnyArg(), 7, 3, "active", at, true, "active").WillReturnResult(sqlmock.NewResult(0, rows))
+				mock.ExpectCommit()
+				allowed, err := NewAdminKeyRepository(db).ResetOwnPeriodicQuota(context.Background(), 7, 3, period, at)
+				if err != nil || allowed != (rows == 1) {
+					t.Fatalf("allowed=%v err=%v", allowed, err)
+				}
+				if err := mock.ExpectationsWereMet(); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+}
+
+func TestResetOwnPeriodicQuotaRejectsInvalidScopeAndInjection(t *testing.T) {
+	for _, test := range []struct {
+		id, org uint64
+		period  string
+	}{{0, 3, "daily"}, {7, 0, "weekly"}, {7, 3, "all"}, {7, 3, "daily; DROP TABLE api_keys"}} {
+		if _, err := NewAdminKeyRepository(nil).ResetOwnPeriodicQuota(context.Background(), test.id, test.org, test.period, time.Now()); err != gorm.ErrInvalidData {
+			t.Fatalf("err=%v", err)
+		}
+	}
+}

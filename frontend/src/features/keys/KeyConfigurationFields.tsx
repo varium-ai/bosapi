@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { organizationOptionsQueryOptions } from '../../api/adminQueries';
 import { useI18n } from '../../i18n';
 import { AdvancedFields } from '../common/ConsoleUX';
+import { KeyQuotaSelfResetField } from './KeyQuotaSelfResetField';
 import { KeyExpiryInput } from './KeyExpiryInput';
 import { QuotaResetStartField } from './QuotaResetStartField';
 import { KeyAccessFields, KeyAccessReadiness } from './KeyAccessFields';
@@ -197,6 +198,9 @@ export const KeyConfigurationFields: React.FC<{
                   placeholder={t('keys.quota_amount_placeholder', 'Unlimited')}
                 />
               </Form.Item>
+            </Col>
+            <Col span={24}>
+              <KeyQuotaSelfResetField period={period} />
             </Col>
           </Row>
         ))}

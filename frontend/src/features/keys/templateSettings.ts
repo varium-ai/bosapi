@@ -6,6 +6,10 @@ export interface KeyTemplateSettings {
   quota_amount: number | null;
   quota_tokens: number | null;
   quota_reset_start_at?: string | null;
+  daily_quota_self_reset_enabled?: boolean;
+  weekly_quota_self_reset_enabled?: boolean;
+  monthly_quota_self_reset_enabled?: boolean;
+
   daily_quota_amount: number | null;
   weekly_quota_amount: number | null;
   monthly_quota_amount: number | null;
@@ -29,6 +33,10 @@ export function emptyKeyTemplateSettings(organizationID?: number): KeyTemplateSe
     allowed_models: [],
     expires_at: null,
     quota_reset_start_at: null,
+    daily_quota_self_reset_enabled: false,
+    weekly_quota_self_reset_enabled: false,
+    monthly_quota_self_reset_enabled: false,
+
     quota_amount: null,
     quota_tokens: null,
     daily_quota_amount: null,

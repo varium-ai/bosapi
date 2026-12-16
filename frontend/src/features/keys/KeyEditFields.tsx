@@ -14,6 +14,7 @@ import {
 import { useI18n } from '../../i18n';
 import { AdvancedFields } from '../common/ConsoleUX';
 import { ResourceName } from '../common/ResourceName';
+import { KeyQuotaSelfResetField } from './KeyQuotaSelfResetField';
 import { KeyExpiryInput } from './KeyExpiryInput';
 import { KeyAccessFields } from './KeyAccessFields';
 import { KeyRollingLimitFields } from './KeyConfigurationFields';
@@ -138,6 +139,9 @@ export const KeyEditFields: React.FC<{
                   placeholder={t('keys.quota_amount_placeholder')}
                 />
               </Form.Item>
+            </Col>
+            <Col span={24}>
+              <KeyQuotaSelfResetField period={period} />
             </Col>
           </Row>
         ))}

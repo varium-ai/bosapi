@@ -7,44 +7,47 @@ import (
 
 // APIKey represents an organization-owned gateway credential using a non-reversible digest.
 type APIKey struct {
-	ID                                                      uint64
-	Name                                                    string
-	KeyHash                                                 string
-	KeyPrefix                                               string
-	KeySuffix                                               string
-	KeyEncrypted                                            string
-	UserID                                                  uint64 // Legacy metadata, ignored for access and billing.
-	OrganizationID                                          uint64
-	AllowedProviderIDs                                      []uint64
-	AllowedModels                                           []string
-	Status                                                  string
-	SecurityInspectionUpstreamEnabled                       bool
-	SecurityInspectionDownstreamEnabled                     bool
-	OrgSecurityInspectionUpstreamEnabled                    *bool
-	OrgSecurityInspectionDownstreamEnabled                  *bool
-	ExpiresAt                                               *time.Time
-	QuotaAmount                                             *float64
-	QuotaTokens                                             *int64
-	QuotaUsedAmount                                         float64
-	QuotaUsedTokens                                         int64
-	UsageTodayAmount, Usage30dAmount                        *float64
-	UsageStatsStatus                                        string
-	UsageStatsAsOf                                          *time.Time
-	DailyQuotaAmount, WeeklyQuotaAmount, MonthlyQuotaAmount *float64
-	QuotaResetStartAt                                       *time.Time `json:"-"`
+	ID                                                         uint64
+	Name                                                       string
+	KeyHash                                                    string
+	KeyPrefix                                                  string
+	KeySuffix                                                  string
+	KeyEncrypted                                               string
+	UserID                                                     uint64 // Legacy metadata, ignored for access and billing.
+	OrganizationID                                             uint64
+	AllowedProviderIDs                                         []uint64
+	AllowedModels                                              []string
+	Status                                                     string
+	SecurityInspectionUpstreamEnabled                          bool
+	SecurityInspectionDownstreamEnabled                        bool
+	OrgSecurityInspectionUpstreamEnabled                       *bool
+	OrgSecurityInspectionDownstreamEnabled                     *bool
+	ExpiresAt                                                  *time.Time
+	QuotaAmount                                                *float64
+	QuotaTokens                                                *int64
+	QuotaUsedAmount                                            float64
+	QuotaUsedTokens                                            int64
+	UsageTodayAmount, Usage30dAmount                           *float64
+	UsageStatsStatus                                           string
+	UsageStatsAsOf                                             *time.Time
+	DailyQuotaSelfResetEnabled                                 bool
+	WeeklyQuotaSelfResetEnabled                                bool
+	MonthlyQuotaSelfResetEnabled                               bool
+	DailyQuotaAmount, WeeklyQuotaAmount, MonthlyQuotaAmount    *float64
+	QuotaResetStartAt                                          *time.Time `json:"-"`
 	DailyQuotaResetAt, WeeklyQuotaResetAt, MonthlyQuotaResetAt *time.Time `json:"-"`
-	DailyQuotaTokens, WeeklyQuotaTokens, MonthlyQuotaTokens *int64
-	DailyUsedAmount, WeeklyUsedAmount, MonthlyUsedAmount    float64
-	DailyUsedTokens, WeeklyUsedTokens, MonthlyUsedTokens    int64
-	RateLimit5H                                             *int64
-	RateLimit1D                                             *int64
-	RateLimit7D                                             *int64
-	IPAllowlist                                             []string
-	IPBlocklist                                             []string
-	LastUsedAt                                              *time.Time
-	CreatedAt                                               time.Time
-	UpdatedAt                                               time.Time
-	DeletedAt                                               *time.Time
+	DailyQuotaTokens, WeeklyQuotaTokens, MonthlyQuotaTokens    *int64
+	DailyUsedAmount, WeeklyUsedAmount, MonthlyUsedAmount       float64
+	DailyUsedTokens, WeeklyUsedTokens, MonthlyUsedTokens       int64
+	RateLimit5H                                                *int64
+	RateLimit1D                                                *int64
+	RateLimit7D                                                *int64
+	IPAllowlist                                                []string
+	IPBlocklist                                                []string
+	LastUsedAt                                                 *time.Time
+	CreatedAt                                                  time.Time
+	UpdatedAt                                                  time.Time
+	DeletedAt                                                  *time.Time
 }
 
 // SafeAPIKey excludes the full credential and digest from all ordinary responses.
@@ -76,6 +79,9 @@ type SafeAPIKey struct {
 	DailyQuotaResetAt                   *time.Time `json:"daily_quota_reset_at"`
 	WeeklyQuotaResetAt                  *time.Time `json:"weekly_quota_reset_at"`
 	MonthlyQuotaResetAt                 *time.Time `json:"monthly_quota_reset_at"`
+	DailyQuotaSelfResetEnabled          bool       `json:"daily_quota_self_reset_enabled"`
+	WeeklyQuotaSelfResetEnabled         bool       `json:"weekly_quota_self_reset_enabled"`
+	MonthlyQuotaSelfResetEnabled        bool       `json:"monthly_quota_self_reset_enabled"`
 	DailyQuotaAmount                    *float64   `json:"daily_quota_amount"`
 	WeeklyQuotaAmount                   *float64   `json:"weekly_quota_amount"`
 	MonthlyQuotaAmount                  *float64   `json:"monthly_quota_amount"`
@@ -105,7 +111,7 @@ func (key APIKey) Redacted() SafeAPIKey {
 		QuotaAmount: key.QuotaAmount, QuotaTokens: key.QuotaTokens, QuotaUsedAmount: key.QuotaUsedAmount, QuotaUsedTokens: key.QuotaUsedTokens,
 		UsageTodayAmount: key.UsageTodayAmount, Usage30dAmount: key.Usage30dAmount,
 		QuotaResetStartAt: key.QuotaResetStartAt, DailyQuotaResetAt: key.DailyQuotaResetAt, WeeklyQuotaResetAt: key.WeeklyQuotaResetAt, MonthlyQuotaResetAt: key.MonthlyQuotaResetAt, DailyQuotaAmount: key.DailyQuotaAmount, WeeklyQuotaAmount: key.WeeklyQuotaAmount, MonthlyQuotaAmount: key.MonthlyQuotaAmount,
-		DailyQuotaTokens: key.DailyQuotaTokens, WeeklyQuotaTokens: key.WeeklyQuotaTokens, MonthlyQuotaTokens: key.MonthlyQuotaTokens,
+		DailyQuotaSelfResetEnabled: key.DailyQuotaSelfResetEnabled, WeeklyQuotaSelfResetEnabled: key.WeeklyQuotaSelfResetEnabled, MonthlyQuotaSelfResetEnabled: key.MonthlyQuotaSelfResetEnabled, DailyQuotaTokens: key.DailyQuotaTokens, WeeklyQuotaTokens: key.WeeklyQuotaTokens, MonthlyQuotaTokens: key.MonthlyQuotaTokens,
 		DailyUsedAmount: key.DailyUsedAmount, WeeklyUsedAmount: key.WeeklyUsedAmount, MonthlyUsedAmount: key.MonthlyUsedAmount,
 		DailyUsedTokens: key.DailyUsedTokens, WeeklyUsedTokens: key.WeeklyUsedTokens, MonthlyUsedTokens: key.MonthlyUsedTokens,
 		RateLimit5H: key.RateLimit5H, RateLimit1D: key.RateLimit1D, RateLimit7D: key.RateLimit7D, LastUsedAt: key.LastUsedAt, CreatedAt: key.CreatedAt,

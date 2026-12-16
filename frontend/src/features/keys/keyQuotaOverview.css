@@ -11,9 +11,17 @@
   border-radius: 12px;
 }
 
-.key-quota-period .ant-typography h5,
-.key-quota-period h5.ant-typography {
-  margin: 0 0 16px;
+.key-quota-period-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.key-quota-period-heading h5.ant-typography {
+  margin: 0;
 }
 
 .key-quota-meters {
