@@ -1324,9 +1324,10 @@ func readRequestModel(r *http.Request) (string, error) {
 		return "", nil
 	}
 
-	// Large AI requests can carry long histories and Base64 payloads. Read only
-	// enough JSON to locate the model field, then put the consumed bytes back so
-	// downstream handlers still see the complete body.
+	// Large AI requests can carry long histories and Base64 payloads. Scan the
+	// limited JSON stream for the final model key, then replay consumed bytes so
+	// downstream handlers still see the complete body. Non-model fields are
+	// buffered in memory while they are skipped.
 	limit := requestBodyLimit(r)
 	reader := &requestModelReader{reader: io.LimitReader(r.Body, limit+1)}
 	defer func() {
@@ -1346,6 +1347,7 @@ func readRequestModel(r *http.Request) (string, error) {
 	if delimiter, ok := token.(json.Delim); !ok || delimiter != '{' {
 		return "", nil
 	}
+	var model string
 	for decoder.More() {
 		keyToken, err := decoder.Token()
 		if err != nil {
@@ -1359,15 +1361,13 @@ func readRequestModel(r *http.Request) (string, error) {
 			return "", nil
 		}
 		if key == "model" {
-			var value any
-			if err := decoder.Decode(&value); err != nil {
+			if err := decoder.Decode(&model); err != nil {
 				if reader.readErr != nil {
 					return "", reader.readErr
 				}
 				return "", nil
 			}
-			model, _ := value.(string)
-			return model, nil
+			continue
 		}
 		var raw json.RawMessage
 		if err := decoder.Decode(&raw); err != nil {
@@ -1377,7 +1377,7 @@ func readRequestModel(r *http.Request) (string, error) {
 			return "", nil
 		}
 	}
-	return "", nil
+	return model, nil
 }
 
 type requestModelReader struct {

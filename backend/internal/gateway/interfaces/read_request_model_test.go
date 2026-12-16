@@ -21,8 +21,8 @@ func (reader *countingReader) Read(payload []byte) (int, error) {
 	return read, err
 }
 
-func TestReadRequestModelStopsAfterModel(t *testing.T) {
-	payload := `{"model":"alias","messages":[{"role":"user","content":"` + strings.Repeat("x", 1<<20) + `"}]}`
+func TestReadRequestModelUsesLastModel(t *testing.T) {
+	payload := `{"model":"first","messages":[{"role":"user","content":"` + strings.Repeat("x", 1<<20) + `"}],"model":"alias"}`
 	source := &countingReader{reader: strings.NewReader(payload)}
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", source)
 
@@ -30,10 +30,6 @@ func TestReadRequestModelStopsAfterModel(t *testing.T) {
 	if err != nil || model != "alias" {
 		t.Fatalf("model=%q err=%v", model, err)
 	}
-	if source.read >= len(payload) {
-		t.Fatalf("read %d bytes, want less than %d", source.read, len(payload))
-	}
-
 	got, err := io.ReadAll(r.Body)
 	if err != nil {
 		t.Fatal(err)
