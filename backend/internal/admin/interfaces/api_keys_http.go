@@ -206,17 +206,17 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 		SecurityInspectionEnabled           *bool           `json:"security_inspection_enabled"`
 		SecurityInspectionUpstreamEnabled   *bool           `json:"security_inspection_upstream_enabled"`
 		SecurityInspectionDownstreamEnabled *bool           `json:"security_inspection_downstream_enabled"`
-		QuotaAmount                         **float64       `json:"quota_amount"`
-		QuotaTokens                         **int64         `json:"quota_tokens"`
+		QuotaAmount                         json.RawMessage `json:"quota_amount"`
+		QuotaTokens                         json.RawMessage `json:"quota_tokens"`
 		DailyQuotaSelfResetEnabled          *bool           `json:"daily_quota_self_reset_enabled"`
 		WeeklyQuotaSelfResetEnabled         *bool           `json:"weekly_quota_self_reset_enabled"`
 		MonthlyQuotaSelfResetEnabled        *bool           `json:"monthly_quota_self_reset_enabled"`
-		DailyQuotaAmount                    **float64       `json:"daily_quota_amount"`
-		WeeklyQuotaAmount                   **float64       `json:"weekly_quota_amount"`
-		MonthlyQuotaAmount                  **float64       `json:"monthly_quota_amount"`
-		DailyQuotaTokens                    **int64         `json:"daily_quota_tokens"`
-		WeeklyQuotaTokens                   **int64         `json:"weekly_quota_tokens"`
-		MonthlyQuotaTokens                  **int64         `json:"monthly_quota_tokens"`
+		DailyQuotaAmount                    json.RawMessage `json:"daily_quota_amount"`
+		WeeklyQuotaAmount                   json.RawMessage `json:"weekly_quota_amount"`
+		MonthlyQuotaAmount                  json.RawMessage `json:"monthly_quota_amount"`
+		DailyQuotaTokens                    json.RawMessage `json:"daily_quota_tokens"`
+		WeeklyQuotaTokens                   json.RawMessage `json:"weekly_quota_tokens"`
+		MonthlyQuotaTokens                  json.RawMessage `json:"monthly_quota_tokens"`
 		IPAllowlist                         *[]string       `json:"ip_allowlist"`
 		AllowedProviderIDs                  *[]uint64       `json:"allowed_provider_ids"`
 		AllowedModels                       *[]string       `json:"allowed_models"`
@@ -285,15 +285,27 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 	if request.Name != nil {
 		updates["name"] = strings.TrimSpace(*request.Name)
 	}
-	for field, value := range map[string]**float64{"quota_amount": request.QuotaAmount, "daily_quota_amount": request.DailyQuotaAmount, "weekly_quota_amount": request.WeeklyQuotaAmount, "monthly_quota_amount": request.MonthlyQuotaAmount} {
-		if value != nil {
-			updates[field] = *value
+	for field, raw := range map[string]json.RawMessage{"quota_amount": request.QuotaAmount, "daily_quota_amount": request.DailyQuotaAmount, "weekly_quota_amount": request.WeeklyQuotaAmount, "monthly_quota_amount": request.MonthlyQuotaAmount} {
+		if raw == nil {
+			continue
 		}
+		value, err := decodeNullableJSON[float64](raw)
+		if err != nil || userdomain.ValidateKeyQuotaAmounts(value) != nil {
+			httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "quota amount is invalid")
+			return
+		}
+		updates[field] = value
 	}
-	for field, value := range map[string]**int64{"quota_tokens": request.QuotaTokens, "daily_quota_tokens": request.DailyQuotaTokens, "weekly_quota_tokens": request.WeeklyQuotaTokens, "monthly_quota_tokens": request.MonthlyQuotaTokens} {
-		if value != nil {
-			updates[field] = *value
+	for field, raw := range map[string]json.RawMessage{"quota_tokens": request.QuotaTokens, "daily_quota_tokens": request.DailyQuotaTokens, "weekly_quota_tokens": request.WeeklyQuotaTokens, "monthly_quota_tokens": request.MonthlyQuotaTokens} {
+		if raw == nil {
+			continue
 		}
+		value, err := decodeNullableJSON[int64](raw)
+		if err != nil || userdomain.ValidateKeyQuotaTokens(value) != nil {
+			httpapi.WriteError(ctx, 400, errorcode.InvalidRequest, "quota tokens are invalid")
+			return
+		}
+		updates[field] = value
 	}
 	if request.IPAllowlist != nil {
 		updates["ip_allowlist"] = *request.IPAllowlist
@@ -310,6 +322,14 @@ func (handler *AdminKeyHandler) update(ctx *gin.Context) {
 		return
 	}
 	httpapi.WriteSuccess(ctx, http.StatusOK, gin.H{"updated": true})
+}
+
+func decodeNullableJSON[T any](raw json.RawMessage) (*T, error) {
+	var value *T
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nil, err
+	}
+	return value, nil
 }
 
 func (handler *AdminKeyHandler) create(ctx *gin.Context) {

@@ -385,7 +385,7 @@ func upstreamErrorStatus(ctx context.Context, err error) int {
 	if errors.As(err, &requestErr) {
 		return http.StatusBadRequest
 	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
 		return http.StatusGatewayTimeout
 	}
 	var netErr net.Error
@@ -402,6 +402,9 @@ func upstreamErrorCode(ctx context.Context, err error) errorcode.Code {
 	}
 	if upstreamErrorStatus(ctx, err) == http.StatusGatewayTimeout {
 		return errorcode.UpstreamTimeout
+	}
+	if upstreamFailureReason(ctx, err) == "request_canceled" {
+		return errorcode.ClientDisconnected
 	}
 	return errorcode.ProviderUnavailable
 }
