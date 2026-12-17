@@ -342,6 +342,69 @@ func TestAdminKeyUpdateIgnoresRemovedRollingRequestLimits(t *testing.T) {
 	}
 }
 
+func TestAdminKeyUpdateNullableQuotaFields(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, field := range []string{
+		"quota_amount", "daily_quota_amount", "weekly_quota_amount", "monthly_quota_amount",
+		"quota_tokens", "daily_quota_tokens", "weekly_quota_tokens", "monthly_quota_tokens",
+	} {
+		for _, test := range []struct {
+			name   string
+			raw    string
+			status int
+		}{
+			{name: "omitted", status: http.StatusOK},
+			{name: "clear", raw: "null", status: http.StatusOK},
+			{name: "zero", raw: "0", status: http.StatusOK},
+			{name: "value", raw: "42", status: http.StatusOK},
+			{name: "negative", raw: "-1", status: http.StatusBadRequest},
+			{name: "invalid type", raw: `"42"`, status: http.StatusBadRequest},
+		} {
+			t.Run(field+"/"+test.name, func(t *testing.T) {
+				service := &adminKeyServiceStub{}
+				router := gin.New()
+				router.Use(func(ctx *gin.Context) {
+					ctx.Set("identity", httpapi.Claims{UserID: 19, OrganizationID: 3, Role: "org_admin"})
+				})
+				NewAdminKeyHandler(service).RegisterRoutes(router.Group("/admin"))
+				body := `{}`
+				if test.raw != "" {
+					body = `{"` + field + `":` + test.raw + `}`
+				}
+				response := httptest.NewRecorder()
+				router.ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/admin/keys/7", strings.NewReader(body)))
+				if response.Code != test.status {
+					t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+				}
+				value, present := service.updated[field]
+				if test.raw == "" || test.status != http.StatusOK {
+					if present {
+						t.Fatalf("omitted or invalid field reached service: %#v", value)
+					}
+					return
+				}
+				var expected any
+				if strings.HasSuffix(field, "_tokens") {
+					var number *int64
+					if err := json.Unmarshal([]byte(test.raw), &number); err != nil {
+						t.Fatal(err)
+					}
+					expected = number
+				} else {
+					var number *float64
+					if err := json.Unmarshal([]byte(test.raw), &number); err != nil {
+						t.Fatal(err)
+					}
+					expected = number
+				}
+				if !present || !reflect.DeepEqual(value, expected) {
+					t.Fatalf("quota update: present=%t value=%#v want=%#v", present, value, expected)
+				}
+			})
+		}
+	}
+}
+
 func TestAdminKeyUpdateSecurityInspectionEnabled(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, test := range []struct {
