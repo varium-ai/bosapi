@@ -296,6 +296,12 @@ BOS API 原创源码基于 [MIT License](LICENSE) 开源发布。第三方依赖
 
 ---
 
+## 社区交流与致谢
+
+- **[LINUX DO](https://linux.do/)** — 感谢 LINUX DO 社区及各位佬友的交流、反馈与支持！
+
+---
+
 ## 支持项目与 Star 趋势
 
 如果 **BOS API** 帮你的团队避免了在个人开发机上裸奔主 API Key、顺畅管理了 Claude Code / Codex 团队配额，或让你在自有服务器上看清了真实的大模型 Token 账单，欢迎在右上角为本仓库点亮一颗 **Star**——这能让更多工程团队看到开源自托管 AI 安全网关。
