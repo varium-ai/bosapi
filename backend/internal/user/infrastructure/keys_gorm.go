@@ -482,7 +482,8 @@ func (repository *KeyRepository) List(ctx context.Context, filter application.Ke
 		return nil, 0, err
 	}
 	var records []APIKeyRecord
-	if err := query.Order("created_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&records).Error; err != nil {
+	// Keep active keys ahead of disabled ones, then preserve recency.
+	if err := query.Order("CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC, created_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&records).Error; err != nil {
 		return nil, 0, err
 	}
 	keys := make([]domain.APIKey, 0, len(records))
@@ -669,7 +670,8 @@ func (repository *KeyRepository) ListAdminKeys(ctx context.Context, filter admin
 		query = query.Select("id, name, organization_id")
 	}
 	var records []APIKeyRecord
-	if err := query.Order("created_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&records).Error; err != nil {
+	// Keep active keys ahead of disabled ones, then preserve recency.
+	if err := query.Order("CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC, created_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&records).Error; err != nil {
 		return nil, 0, err
 	}
 	keys := make([]domain.APIKey, 0, len(records))
