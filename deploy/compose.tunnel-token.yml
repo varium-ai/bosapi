@@ -1,0 +1,24 @@
+services:
+  tunnel:
+    image: ${BOS_CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      TUNNEL_TOKEN: ${BOS_CLOUDFLARE_TUNNEL_TOKEN:?Set BOS_CLOUDFLARE_TUNNEL_TOKEN in deploy/stack.env}
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --protocol
+      - ${BOS_CLOUDFLARE_TUNNEL_PROTOCOL:-http2}
+      - run
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "10"

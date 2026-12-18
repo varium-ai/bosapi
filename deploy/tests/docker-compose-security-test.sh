@@ -95,3 +95,39 @@ assert services["redis"].get("ports", []) == []
 print("docker compose public HTTP test passed")
 '
 done
+
+docker compose --env-file deploy/stack.env.example \
+  -f deploy/docker-compose.yml -f deploy/compose.tunnel.yml config --format json | python3 -c '
+import json
+import sys
+
+config = json.load(sys.stdin)
+services = config["services"]
+assert set(services) == {"app", "mysql", "redis", "tunnel"}
+tunnel = services["tunnel"]
+assert "no-new-privileges:true" in tunnel["security_opt"]
+assert tunnel.get("ports", []) == []
+assert tunnel["depends_on"]["app"]["condition"] == "service_healthy"
+assert set(tunnel["networks"]) == {"backend"}
+assert tunnel["command"] == ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://app:8081"]
+assert services["app"]["ports"][0]["host_ip"] == "127.0.0.1"
+print("docker compose quick tunnel overlay test passed")
+'
+
+BOS_CLOUDFLARE_TUNNEL_TOKEN=example-tunnel-token \
+docker compose --env-file deploy/stack.env.example \
+  -f deploy/docker-compose.yml -f deploy/compose.tunnel-token.yml config --format json | python3 -c '
+import json
+import sys
+
+config = json.load(sys.stdin)
+services = config["services"]
+assert set(services) == {"app", "mysql", "redis", "tunnel"}
+tunnel = services["tunnel"]
+assert "no-new-privileges:true" in tunnel["security_opt"]
+assert tunnel.get("ports", []) == []
+assert tunnel["environment"]["TUNNEL_TOKEN"] == "example-tunnel-token"
+assert tunnel["command"] == ["tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
+assert services["app"]["ports"][0]["host_ip"] == "127.0.0.1"
+print("docker compose token tunnel overlay test passed")
+'

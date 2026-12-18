@@ -67,9 +67,11 @@
 
 ## 快速开始
 
-支持在任何安装了 Docker Engine（或 Docker Desktop）、Compose v2、Buildx、Bash、OpenSSL 与 `curl` 的 **Linux 或 macOS 主机** 上一键启动。
+支持在 **macOS、Linux 或 Windows** 主机上一键启动（需 Docker，如 OrbStack、Docker Desktop 或 Docker Engine + Compose v2）。如果本机尚未安装或未启动 Docker，`./install.sh` 与 `.\install.ps1` 会自动检测并引导安装或拉起。
 
 ### 1. 使用 Docker Compose 启动服务
+
+**macOS / Linux：**
 
 ```bash
 git clone https://github.com/varium-ai/bosapi.git
@@ -79,13 +81,23 @@ cd bosapi
 curl --fail --silent --show-error http://127.0.0.1:18080/health/ready
 ```
 
+**Windows（PowerShell）：**
+
+```powershell
+git clone https://github.com/varium-ai/bosapi.git
+cd bosapi
+.\install.ps1
+```
+
 首次运行将从源码编译 Go 后端与 React 管理控制台，启动 MySQL 8.4 与 Redis 7.4，自动执行数据库迁移并生成初始超级管理员账号。
 
 > **在远程 Linux 服务器上部署？** 建议保持默认的本地回环绑定（Loopback），通过 SSH 隧道安全访问控制台（`ssh -L 18080:127.0.0.1:18080 user@your-server`），或参照 [部署指南 (`deploy/README.md`)](deploy/README.md) 配置 HTTPS 反向代理（内附全新 Ubuntu 26.04 主机的 Docker 环境初始化辅助脚本）。
+>
+> **没有云服务器，但想把限额子 Key 分享给朋友？** 直接运行 `./deploy/stack.sh share`（Windows PowerShell 运行 `.\install.ps1 -Share`），无需安装任何客户端或开放本地端口，几秒钟即可通过 Cloudflare Quick Tunnel 生成免费公网 HTTPS Base URL（随时可用 `./deploy/stack.sh share-stop` 或 `.\install.ps1 -ShareStop` 关闭；若想绑定自有固定域名，在 `deploy/stack.env` 中配置 `BOS_CLOUDFLARE_TUNNEL_TOKEN` 即可）。
 
 ### 2. 接入上游渠道并签发团队 API Key
 
-1. 打开 **http://127.0.0.1:18080/login**（生成的初始管理员凭据保存在权限为 `0600` 的 `deploy/stack.env` 中，请妥善保管）并完成管理员 MFA 绑定。
+1. 打开 **http://127.0.0.1:18080/login**（生成的初始管理员凭据保存在权限为 `0600` 的 `deploy/stack.env` 中，请妥善保管）。本地首次启动默认不强制 2FA，如需公网暴露可在后台手动开启，或在 `deploy/stack.env` 中设置 `BOS_ENFORCE_ADMIN_MFA=true`。
 2. 使用 **上游 API Key** 或受支持的 **官方订阅（OAuth）授权流程** 添加上游渠道，并将模型分配给对应组织。
 3. 为业务应用或研发成员的 AI 编程工具签发限定权限范围的网关 API Key。
 

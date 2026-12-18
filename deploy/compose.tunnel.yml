@@ -1,0 +1,23 @@
+services:
+  tunnel:
+    image: ${BOS_CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --protocol
+      - ${BOS_CLOUDFLARE_TUNNEL_PROTOCOL:-http2}
+      - --url
+      - http://app:8081
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "10"

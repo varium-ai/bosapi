@@ -67,9 +67,11 @@ Most engineering teams start by pasting raw OpenAI or Anthropic master keys into
 
 ## Quick start
 
-Run BOS API on **any Linux or macOS host** with Docker Engine (or Docker Desktop), Compose v2, Buildx, Bash, OpenSSL, and `curl`.
+Run BOS API on **macOS, Linux, or Windows** with Docker (OrbStack, Docker Desktop, or Docker Engine with Compose v2). If Docker is missing or stopped, `./install.sh` and `.\install.ps1` guide installation or start it automatically.
 
 ### 1. Launch with Docker Compose
+
+**macOS / Linux:**
 
 ```bash
 git clone https://github.com/varium-ai/bosapi.git
@@ -79,13 +81,23 @@ cd bosapi
 curl --fail --silent --show-error http://127.0.0.1:18080/health/ready
 ```
 
+**Windows (PowerShell):**
+
+```powershell
+git clone https://github.com/varium-ai/bosapi.git
+cd bosapi
+.\install.ps1
+```
+
 The first run builds the Go backend and React administration console from source, starts MySQL 8.4 and Redis 7.4, applies database migrations, and creates the initial administrator account.
 
 > **Deploying on a remote Linux server?** Keep the default loopback bind and open the console securely over an SSH tunnel (`ssh -L 18080:127.0.0.1:18080 user@your-server`), or put BOS API behind HTTPS using the [deployment guide](deploy/README.md) (which also includes an optional host Docker setup helper for fresh Ubuntu 26.04 machines).
+>
+> **No server, want to share a scoped key with friends?** Run `./deploy/stack.sh share` (or `.\install.ps1 -Share` on Windows PowerShell) to get a free temporary Cloudflare Tunnel HTTPS Base URL without opening local firewall ports (run `./deploy/stack.sh share-stop` / `.\install.ps1 -ShareStop` anytime to close it, or set `BOS_CLOUDFLARE_TUNNEL_TOKEN` in `deploy/stack.env` for a permanent custom domain).
 
 ### 2. Connect an upstream channel & issue a team key
 
-1. Open **http://127.0.0.1:18080/login** (`deploy/stack.env` holds the generated initial administrator credentials with `0600` permissions—keep it private) and complete MFA enrollment.
+1. Open **http://127.0.0.1:18080/login** (`deploy/stack.env` holds the generated initial administrator credentials with `0600` permissions—keep it private). MFA is optional for local startups and can be enabled in the console or enforced via `BOS_ENFORCE_ADMIN_MFA=true` in `deploy/stack.env`.
 2. Add an upstream provider channel using an **API key** or a supported **official subscription (OAuth)** flow, then assign models to your organization.
 3. Issue a scoped gateway API Key for your application or coding tool.
 

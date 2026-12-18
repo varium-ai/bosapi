@@ -16,8 +16,12 @@ curl --fail http://127.0.0.1:18080/health/ready
 
 `up` also initializes missing configuration. Existing service credentials are
 preserved. Read the administrator credentials from `deploy/stack.env` privately;
-never paste the file into an issue. Sign in, enroll MFA, then configure your own
-upstream provider and gateway Key.
+never paste the file into an issue. Local deployments default to
+`BOS_ENFORCE_ADMIN_MFA=false` for quick onboarding; enroll MFA in the console or
+set `BOS_ENFORCE_ADMIN_MFA=true` before exposing the console publicly. For
+guided Docker detection on macOS/Linux, run `./install.sh`; on Windows
+PowerShell, run `.\install.ps1` (and `.\install.ps1 -Share` for Cloudflare
+Tunnel sharing).
 
 ## HTTPS and static delivery
 
@@ -43,7 +47,17 @@ public HTTPS origin and keep BOS API authentication and Key checks enabled.
   `writeTimeout` avoids cutting off a long response at a fixed deadline. Review
   this timeout for your deployment and keep other request limits in place. See
   [Traefik response forwarding](https://doc.traefik.io/traefik/routing/services/).
-- **Cloudflare Tunnel:** use a named, locally managed tunnel and edit the
+- **Cloudflare Tunnel (zero-config sharing for local hosts):** if you do not
+  have a cloud server and want to share scoped gateway keys with friends or
+  teammates, run `./deploy/stack.sh share`. It starts an isolated `cloudflared`
+  container on the internal Docker network (`compose.tunnel.yml`) and prints a
+  free temporary `https://<random>.trycloudflare.com` Base URL without opening
+  any host ports. Run `./deploy/stack.sh share-url` to reprint the URL and
+  `./deploy/stack.sh share-stop` to close public access. For a persistent
+  custom domain, set `BOS_CLOUDFLARE_TUNNEL_TOKEN` in `deploy/stack.env`
+  (pointing your Cloudflare Zero Trust Public Hostname service to
+  `http://app:8081`) before running `./deploy/stack.sh share`.
+- **Cloudflare Tunnel (locally managed host daemon):** use a named, locally managed tunnel and edit the
   [ingress example](reverse-proxy/cloudflared-config.example.yml) with your
   hostname, tunnel UUID and private credentials-file path. Validate it with
   `cloudflared tunnel --config /path/to/config.yml ingress validate`.
@@ -75,6 +89,9 @@ monitoring is optional and described in [monitor/README.md](monitor/README.md).
 - `./deploy/stack.sh up --source`: build and deploy this checkout; never fetch Git.
 - `./deploy/stack.sh start`: start existing configured images.
 - `./deploy/stack.sh logs`: inspect service logs without sharing secrets.
+- `./deploy/stack.sh share`: start a free Cloudflare Tunnel HTTPS URL for sharing this local instance.
+- `./deploy/stack.sh share-url`: show the active Cloudflare Quick Tunnel URL.
+- `./deploy/stack.sh share-stop`: stop and remove the Cloudflare Tunnel container.
 - `./deploy/stack.sh down`: stop services, retaining named data volumes.
 - `./deploy/stack.sh up --image YOUR_IMAGE`: opt into an explicitly selected image.
 
