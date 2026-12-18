@@ -231,7 +231,7 @@ func TestListAdminKeysSearchNumericMatchesIDOrName(t *testing.T) {
 	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `api_keys` WHERE status <> \\? AND \\(name LIKE \\? OR id = \\? OR key_prefix LIKE \\? OR key_hash = \\?\\)").
 		WithArgs("deleted", "%5%", uint64(5), "%5%", hashBytes).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectQuery("SELECT \\* FROM `api_keys` WHERE status <> \\? AND \\(name LIKE \\? OR id = \\? OR key_prefix LIKE \\? OR key_hash = \\?\\) ORDER BY created_at DESC, id DESC LIMIT \\?").
+	mock.ExpectQuery("SELECT \\* FROM `api_keys` WHERE status <> \\? AND \\(name LIKE \\? OR id = \\? OR key_prefix LIKE \\? OR key_hash = \\?\\) ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC, created_at DESC, id DESC LIMIT \\?").
 		WithArgs("deleted", "%5%", uint64(5), "%5%", hashBytes, 10).
 		WillReturnRows(sqlmock.NewRows(keyColumns).AddRow(5, "prod key", "hash", "sk-gw-", 1, 1, "active", time.Now()))
 	mock.ExpectQuery(`SELECT \? AS api_key_id, .* FROM \( *SELECT`).
@@ -272,7 +272,7 @@ func TestListUserKeysDeterministicOrdering(t *testing.T) {
 	mock.ExpectQuery("SELECT count\\(\\*\\) FROM `api_keys` WHERE organization_id = \\? AND organization_id > 0 AND status <> \\?").
 		WithArgs(uint64(2), "deleted").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectQuery("SELECT \\* FROM `api_keys` WHERE organization_id = \\? AND organization_id > 0 AND status <> \\? ORDER BY created_at DESC, id DESC LIMIT \\?").
+	mock.ExpectQuery("SELECT \\* FROM `api_keys` WHERE organization_id = \\? AND organization_id > 0 AND status <> \\? ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC, created_at DESC, id DESC LIMIT \\?").
 		WithArgs(uint64(2), "deleted", 10).
 		WillReturnRows(sqlmock.NewRows(keyColumns).AddRow(1, "my key", "hash", "sk-gw-", 1, 2, "active", time.Now()))
 	mock.ExpectQuery(`SELECT api_key_id, .*FROM \(SELECT .*usage_daily_rollups FORCE INDEX .*UNION ALL SELECT .*usage_logs_v2 FORCE INDEX .*UNION ALL SELECT .*usage_logs FORCE INDEX`).

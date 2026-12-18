@@ -64,7 +64,8 @@ func (repository *OrganizationRepository) List(ctx context.Context, filter domai
 		return nil, 0, err
 	}
 	var records []OrganizationRecord
-	if err := query.Order("id ASC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&records).Error; err != nil {
+	// Keep active tenants ahead of disabled ones, then preserve stable ID order.
+	if err := query.Order("CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC, id ASC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&records).Error; err != nil {
 		return nil, 0, err
 	}
 	organizations := make([]domain.Organization, 0, len(records))

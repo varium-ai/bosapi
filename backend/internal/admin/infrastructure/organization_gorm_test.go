@@ -27,7 +27,7 @@ func TestOrganizationRepositoryListNumericSearch(t *testing.T) {
 		WithArgs("%1%", uint64(1)).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
-	mock.ExpectQuery("SELECT \\* FROM `organizations` WHERE name LIKE \\? OR id = \\? ORDER BY id ASC LIMIT \\?").
+	mock.ExpectQuery("SELECT \\* FROM `organizations` WHERE name LIKE \\? OR id = \\? ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC, id ASC LIMIT \\?").
 		WithArgs("%1%", uint64(1), 20).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "description", "status", "created_at", "updated_at"}).
 			AddRow(1, "default", "default org", "active", time.Now(), time.Now()))
