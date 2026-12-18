@@ -26,3 +26,4 @@ database.sql
 *.tmp
 *.log
 *.jsonl
+tunnel.enabled

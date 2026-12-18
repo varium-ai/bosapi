@@ -23,6 +23,9 @@ Usage: ./deploy/stack.sh COMMAND [OPTIONS]
   up --image REF   Pull REF and switch to that immutable local image
   start            Start or update the stack using existing configuration and images
   publish-web      Publish the current app image's frontend when static mode is enabled
+  share            Expose this local stack over a free Cloudflare Tunnel HTTPS URL
+  share-url        Print the current Cloudflare Quick Tunnel HTTPS URL
+  share-stop       Stop and remove the Cloudflare Tunnel container
   status           Show the stack status
   logs             Follow application logs
   down             Stop the stack without deleting its data volumes
@@ -60,6 +63,22 @@ web_mode() {
 
 web_root() {
   printf '%s' "${BOS_WEB_ROOT-$(env_setting BOS_WEB_ROOT /var/www/bosapi)}"
+}
+
+tunnel_token() {
+  printf '%s' "${BOS_CLOUDFLARE_TUNNEL_TOKEN-$(env_setting BOS_CLOUDFLARE_TUNNEL_TOKEN '')}"
+}
+
+tunnel_compose_file() {
+  if [[ -n "$(tunnel_token)" ]]; then
+    printf '%s' "$deploy_dir/compose.tunnel-token.yml"
+  else
+    printf '%s' "$deploy_dir/compose.tunnel.yml"
+  fi
+}
+
+extract_tunnel_url() {
+  compose logs --no-color tunnel 2>&1 | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true
 }
 
 check_web_publication() {
@@ -103,6 +122,9 @@ compose_args() {
 	fi
 	if [[ -f "$deploy_dir/https.enabled" ]]; then
 		compose_options+=(-f "$deploy_dir/compose.https.yml")
+	fi
+	if [[ -f "$deploy_dir/tunnel.enabled" ]]; then
+		compose_options+=(-f "$(tunnel_compose_file)")
 	fi
 }
 
@@ -203,6 +225,7 @@ BOS_JWT_SIGNING_KEY=$jwt_key
 BOS_ENCRYPTION_KEY=$encryption_key
 BOS_ADMIN_EMAIL=admin@bosapi.local
 BOS_ADMIN_PASSWORD=$admin_password
+BOS_ENFORCE_ADMIN_MFA=false
 BOS_ALLOWED_UPSTREAM_HOSTS=
 # Operator-supplied client required for Gemini subscription sign-in and refresh.
 BOS_GEMINI_OAUTH_CLIENT_ID=
@@ -288,6 +311,9 @@ services=(app)
 if [[ -f "$deploy_dir/https.enabled" ]]; then
   services+=(caddy)
 fi
+if [[ -f "$deploy_dir/tunnel.enabled" ]]; then
+  services+=(tunnel)
+fi
 case "$command" in
   -h|--help)
     usage
@@ -328,6 +354,7 @@ case "$command" in
     show_running_version
     printf 'Initial administrator credentials: BOS_ADMIN_EMAIL and BOS_ADMIN_PASSWORD in %s\n' "$env_file"
     printf 'MySQL stores the Argon2id password hash; redeployment does not reset existing administrators.\n'
+    printf 'No server? Run ./deploy/stack.sh share to get a free temporary Cloudflare Tunnel HTTPS URL.\n'
     ;;
   start)
     require_docker
@@ -348,6 +375,74 @@ case "$command" in
     fi
     check_web_publication
     publish_web
+    ;;
+  share)
+    require_docker
+    require_env
+    if [[ -z "$(app_container)" ]]; then
+      printf 'BOS API is not running. Start it first with ./deploy/stack.sh up\n' >&2
+      exit 1
+    fi
+    touch "$deploy_dir/tunnel.enabled"
+    require_env
+    compose up -d --no-build --no-deps tunnel
+    if [[ -n "$(tunnel_token)" ]]; then
+      printf 'Cloudflare Named Tunnel started.\n'
+      printf 'Point your Cloudflare Zero Trust Public Hostname service to http://app:8081\n'
+      printf 'Run ./deploy/stack.sh share-stop to stop the tunnel.\n'
+    else
+      tunnel_url=""
+      for _ in $(seq 1 30); do
+        tunnel_url="$(extract_tunnel_url)"
+        if [[ -n "$tunnel_url" ]]; then
+          break
+        fi
+        sleep 1
+      done
+      if [[ -z "$tunnel_url" ]]; then
+        printf 'Tunnel container started, but no trycloudflare.com URL appeared within 30s.\n' >&2
+        printf 'Check logs with: ./deploy/stack.sh logs or retry ./deploy/stack.sh share-url\n' >&2
+        exit 1
+      fi
+      printf '\nCloudflare Quick Tunnel is live (free temporary HTTPS URL):\n'
+      printf '  Public Base URL: %s\n\n' "$tunnel_url"
+      printf 'Share with teammates or friends using a scoped Gateway API Key:\n'
+      printf '  Claude Code:  ANTHROPIC_BASE_URL=%s ANTHROPIC_AUTH_TOKEN=YOUR_GATEWAY_API_KEY\n' "$tunnel_url"
+      printf '  OpenAI SDK:   OPENAI_BASE_URL=%s/v1 OPENAI_API_KEY=YOUR_GATEWAY_API_KEY\n\n' "$tunnel_url"
+      printf 'Notes:\n'
+      printf '  - Keep administrator MFA enabled before sharing this URL.\n'
+      printf '  - The temporary URL stays online while this machine is awake; run ./deploy/stack.sh share-stop to close it.\n'
+      printf '  - For a permanent custom domain, set BOS_CLOUDFLARE_TUNNEL_TOKEN in deploy/stack.env.\n'
+    fi
+    ;;
+  share-url)
+    require_docker
+    require_env
+    if [[ ! -f "$deploy_dir/tunnel.enabled" ]]; then
+      printf 'Cloudflare Tunnel sharing is not enabled. Run ./deploy/stack.sh share first.\n' >&2
+      exit 1
+    fi
+    if [[ -n "$(tunnel_token)" ]]; then
+      printf 'Named Cloudflare Tunnel is active (configured via BOS_CLOUDFLARE_TUNNEL_TOKEN).\n'
+    else
+      tunnel_url="$(extract_tunnel_url)"
+      if [[ -z "$tunnel_url" ]]; then
+        printf 'No trycloudflare.com URL found in tunnel logs yet.\n' >&2
+        exit 1
+      fi
+      printf '%s\n' "$tunnel_url"
+    fi
+    ;;
+  share-stop)
+    require_docker
+    require_env
+    if [[ -f "$deploy_dir/tunnel.enabled" ]]; then
+      compose rm -sf tunnel
+      rm -f "$deploy_dir/tunnel.enabled"
+      printf 'Cloudflare Tunnel stopped and removed.\n'
+    else
+      printf 'Cloudflare Tunnel sharing is not enabled.\n'
+    fi
     ;;
   status)
     require_env

@@ -8,6 +8,8 @@ trap 'rm -rf "$test_root"' EXIT
 mkdir -p "$test_root/repo/deploy" "$test_root/repo/backend/migrations" "$test_root/bin"
 cp "$repo_root/deploy/stack.sh" "$test_root/repo/deploy/stack.sh"
 cp "$repo_root/deploy/docker-compose.yml" "$test_root/repo/deploy/docker-compose.yml"
+cp "$repo_root/deploy/compose.tunnel.yml" "$test_root/repo/deploy/compose.tunnel.yml"
+cp "$repo_root/deploy/compose.tunnel-token.yml" "$test_root/repo/deploy/compose.tunnel-token.yml"
 cp "$repo_root/deploy/publish-web.py" "$test_root/repo/deploy/publish-web.py"
 git -C "$test_root/repo" init -q
 git -C "$test_root/repo" symbolic-ref HEAD refs/heads/dev
@@ -21,6 +23,7 @@ case "${DOCKER_FAILURE_MODE:-}:$*" in
 esac
 case "$*" in
   *' ps -q app') printf 'app-container-id\n' ;;
+  *' logs --no-color tunnel') printf '2026-12-18T00:00:00Z INF |  https://demo-tunnel.trycloudflare.com  |\n' ;;
 esac
 EOF
 chmod +x "$test_root/bin/docker"
@@ -103,6 +106,7 @@ grep -q '^MYSQL_DATABASE=bosapi$' "$env_file"
 grep -q '^BOS_ENCRYPTION_KEY=' "$env_file"
 grep -q '^BOS_ADMIN_EMAIL=admin@bosapi.local$' "$env_file"
 grep -q '^BOS_ADMIN_PASSWORD=[[:xdigit:]]\{48\}$' "$env_file"
+grep -q '^BOS_ENFORCE_ADMIN_MFA=false$' "$env_file"
 ! grep -q '^BOS_ADMIN_EMAIL=admin@bosapi.local$' "$test_root/init.log"
 admin_password="$(sed -n 's/^BOS_ADMIN_PASSWORD=//p' "$env_file")"
 ! grep -Fxq -- "BOS_ADMIN_PASSWORD=$admin_password" "$test_root/init.log"
@@ -187,6 +191,7 @@ cp "$test_root/legacy.env" "$env_file"
 "$test_root/repo/deploy/stack.sh" up > "$test_root/legacy-up.log"
 grep -q '^BOS_ADMIN_EMAIL=admin@bosapi.local$' "$env_file"
 grep -q '^BOS_ADMIN_PASSWORD=[[:xdigit:]]\{48\}$' "$env_file"
+grep -q '^BOS_ENFORCE_ADMIN_MFA=false$' "$env_file"
 test "$(find "$env_file" -perm 600 -print)" = "$env_file"
 sed '/^BOS_ADMIN_EMAIL=/d; /^BOS_ADMIN_PASSWORD=/d; /^$/d' "$env_file" > "$test_root/preserved.env"
 sed '/^$/d' "$test_root/legacy.env" > "$test_root/expected.env"
@@ -312,5 +317,28 @@ BOS_WEB_DELIVERY=invalid "$test_root/repo/deploy/stack.sh" start > "$test_root/w
 grep -q 'must be nginx or go' "$test_root/web-invalid.log"
 ! grep -q ' up ' "$DOCKER_LOG"
 rm "$test_root/bin/python3"
+
+# Cloudflare Tunnel sharing (Quick Tunnel and Named Tunnel)
+rm -f "$DOCKER_LOG"
+"$test_root/repo/deploy/stack.sh" share > "$test_root/share.log"
+test -f "$test_root/repo/deploy/tunnel.enabled"
+grep -q 'compose.tunnel.yml up -d --no-build --no-deps tunnel$' "$DOCKER_LOG"
+grep -q 'https://demo-tunnel.trycloudflare.com' "$test_root/share.log"
+
+url_out="$("$test_root/repo/deploy/stack.sh" share-url)"
+test "$url_out" = "https://demo-tunnel.trycloudflare.com"
+
+rm -f "$DOCKER_LOG"
+"$test_root/repo/deploy/stack.sh" share-stop > "$test_root/share-stop.log"
+test ! -e "$test_root/repo/deploy/tunnel.enabled"
+grep -q 'compose.tunnel.yml rm -sf tunnel$' "$DOCKER_LOG"
+
+rm -f "$DOCKER_LOG"
+BOS_CLOUDFLARE_TUNNEL_TOKEN=test-token "$test_root/repo/deploy/stack.sh" share > "$test_root/share-token.log"
+test -f "$test_root/repo/deploy/tunnel.enabled"
+grep -q 'compose.tunnel-token.yml up -d --no-build --no-deps tunnel$' "$DOCKER_LOG"
+grep -q 'Named Tunnel started' "$test_root/share-token.log"
+BOS_CLOUDFLARE_TUNNEL_TOKEN=test-token "$test_root/repo/deploy/stack.sh" share-stop > "$test_root/share-token-stop.log"
+test ! -e "$test_root/repo/deploy/tunnel.enabled"
 
 printf 'PASS: local stack initialization, credential preservation and static publication\n'
