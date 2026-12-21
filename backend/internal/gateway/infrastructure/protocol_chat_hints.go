@@ -93,6 +93,7 @@ func (q *RelayRequest) normalizeChatHints(root map[string]any) error {
 			}
 		}
 	}
+	stripAnthropicRequestCitations(root)
 	return nil
 }
 
