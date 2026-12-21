@@ -9,13 +9,15 @@ import (
 
 // CodexUpstream renders the validated common Chat subset as Responses input.
 // Unsupported controls are rejected rather than silently changing semantics.
-// Values the OAuth backend cannot serve map to the closest served value instead:
-// unsupported service tiers are dropped (CodexServesServiceTier), and reasoning
-// effort none/minimal clamps to low (ClampReasoningEffort).
+// Temperature is accepted for Chat client compatibility but omitted because
+// the Codex OAuth backend rejects it. Other unsupported values map to the
+// closest served value instead: unsupported service tiers are dropped
+// (CodexServesServiceTier), and reasoning effort none/minimal clamps to low
+// (ClampReasoningEffort).
 func (q RelayRequest) CodexUpstream() ([]byte, error) {
 	keys := make([]string, 0, len(q.Controls))
 	for key := range q.Controls {
-		if key != "max_tokens" {
+		if key != "max_tokens" && key != "temperature" {
 			keys = append(keys, key)
 		}
 	}

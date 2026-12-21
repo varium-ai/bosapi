@@ -187,7 +187,7 @@ func TestCodexChatConversion(t *testing.T) {
 func TestCodexChatRejectsUnsupportedAndTruncated(t *testing.T) {
 	a := testApp(t)
 	p := provider{Type: "oauth", Platform: "openai"}
-	for _, field := range []string{`"temperature":0.5,`, `"logprobs":true,`} {
+	for _, field := range []string{`"logprobs":true,`} {
 		called := false
 		a.client = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { called = true; return nil, nil })}
 		r := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"x",`+field+`"messages":[{"role":"user","content":"hi"}]}`))
@@ -354,6 +354,53 @@ func TestCodexChatGatewayReasoningEffortClampedLow(t *testing.T) {
 			a.routes().ServeHTTP(w, r)
 			if w.Code != 200 || !strings.Contains(w.Body.String(), "ok") {
 				t.Fatalf("response: %d %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestCodexChatDropsTemperatureBeforeUpstream(t *testing.T) {
+	for _, streaming := range []bool{false, true} {
+		t.Run(map[bool]string{false: "json", true: "stream"}[streaming], func(t *testing.T) {
+			a := testApp(t)
+			called := false
+			a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				called = true
+				raw, err := io.ReadAll(r.Body)
+				if err != nil {
+					return nil, err
+				}
+				upstream, err := gatewayinfra.DecodeProtocolJSON(raw)
+				if err != nil {
+					t.Fatalf("upstream body: %v", err)
+				}
+				if _, exists := upstream["temperature"]; exists {
+					return &http.Response{
+						StatusCode: http.StatusBadRequest,
+						Header:     http.Header{"Content-Type": {"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"error":{"message":"Unsupported parameter: temperature"}}`)),
+					}, nil
+				}
+				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(codexMetadataStream))}, nil
+			})}
+			p := provider{
+				ID: 1, Type: "oauth", Platform: "openai", APIFormat: "openai_responses", Status: "active",
+				AccessToken: "secret", AccountID: "account", ExpiresAt: time.Now().Add(time.Hour),
+			}
+			request := `{"model":"x","temperature":0.5,"messages":[{"role":"user","content":"hi"}]`
+			if streaming {
+				request += `,"stream":true,"stream_options":{"include_usage":true}`
+			}
+			request += `}`
+			r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(request))
+			w := httptest.NewRecorder()
+			a.codexChat(w, r, p)
+			body := w.Body.String()
+			if !called || w.Code != 200 || !strings.Contains(body, `"content":"OK"`) {
+				t.Fatalf("response %d %s", w.Code, body)
+			}
+			if streaming && !strings.Contains(body, "[DONE]") {
+				t.Fatalf("unfinished stream: %s", body)
 			}
 		})
 	}

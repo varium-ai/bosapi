@@ -2,7 +2,6 @@ package infrastructure
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -25,12 +24,5 @@ func TestCodexTokenLimitMapping(t *testing.T) {
 		if _, err := ParseRelayRequest([]byte(`{"model":"x","messages":[{"role":"user","content":"hi"}],`+field+`}`), "chat", "openai_responses"); err == nil {
 			t.Fatalf("accepted invalid token limit: %s", field)
 		}
-	}
-	q, err := ParseRelayRequest([]byte(`{"model":"x","messages":[{"role":"user","content":"hi"}],"max_tokens":32,"temperature":0.5}`), "chat", "openai_responses")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.CodexUpstream(); err == nil || !strings.Contains(err.Error(), "temperature") {
-		t.Fatalf("sampling control unexpectedly accepted: %v", err)
 	}
 }
