@@ -56,7 +56,7 @@ func upstreamAffinityEndpoint(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	return path == "/chat/completions" || path == "/responses" || path == "/messages" ||
+	return path == "/chat/completions" || path == "/responses" || path == "/responses/compact" || path == "/messages" ||
 		strings.HasSuffix(path, ":generateContent") || strings.HasSuffix(path, ":streamGenerateContent")
 }
 
@@ -107,36 +107,30 @@ func upstreamAffinitySource(r *http.Request, payload []byte) string {
 // importing the internal edition's configurable routing or session storage.
 func upstreamAffinityDigestChain(payload []byte) []string {
 	var root struct {
-		System            json.RawMessage   `json:"system"`
-		Instructions      json.RawMessage   `json:"instructions"`
-		SystemInstruction json.RawMessage   `json:"systemInstruction"`
 		Messages          []json.RawMessage `json:"messages"`
 		Contents          []json.RawMessage `json:"contents"`
+		System            json.RawMessage   `json:"system"`
+		SystemInstruction json.RawMessage   `json:"systemInstruction"`
 		Input             json.RawMessage   `json:"input"`
+		Instructions      json.RawMessage   `json:"instructions"`
 	}
 	if json.Unmarshal(payload, &root) != nil {
 		return nil
 	}
-	items := root.Messages
-	gemini := len(items) == 0 && len(root.Contents) > 0
-	if gemini {
-		items = root.Contents
+	if len(root.Input) > 0 && string(bytes.TrimSpace(root.Input)) != "null" {
+		return responsesAffinityDigestChain(root.Input, root.Instructions)
+	}
+	if len(root.Contents) > 0 {
+		return affinityMessageDigestChain(root.Contents, root.SystemInstruction, true)
+	}
+	return affinityMessageDigestChain(root.Messages, root.System, false)
+}
+
+func affinityMessageDigestChain(items []json.RawMessage, system json.RawMessage, gemini bool) []string {
+	if len(items) == 0 {
+		return nil
 	}
 	prev := ""
-	if len(items) == 0 && len(root.Input) > 0 && string(bytes.TrimSpace(root.Input)) != "null" {
-		prev = hashCodexDigestSegment("responses", canonicalCodexDigestJSON(root.Instructions))
-		if json.Unmarshal(root.Input, &items) != nil {
-			var text string
-			if json.Unmarshal(root.Input, &text) != nil || text == "" {
-				return nil
-			}
-			return []string{hashCodexDigestSegment(prev, canonicalCodexDigestJSON(root.Input))}
-		}
-	}
-	system := root.System
-	if gemini {
-		system = root.SystemInstruction
-	}
 	if len(system) > 0 && string(bytes.TrimSpace(system)) != "null" {
 		prev = hashCodexDigestSegment("sys", canonicalCodexDigestJSON(system))
 	}
@@ -145,10 +139,52 @@ func upstreamAffinityDigestChain(payload []byte) []string {
 			break
 		}
 		prev = hashCodexDigestSegment(prev, canonicalCodexDigestJSON(raw))
-		var message struct {
+		var item struct {
 			Role string `json:"role"`
 		}
-		if json.Unmarshal(raw, &message) == nil && (message.Role == "user" || gemini && message.Role == "") {
+		if json.Unmarshal(raw, &item) == nil && (item.Role == "user" || gemini && item.Role == "") {
+			return []string{prev}
+		}
+	}
+	return nil
+}
+
+// responsesAffinityDigestChain normalizes string input and user-message arrays
+// to the same Responses input_text shape before hashing their first turn.
+func responsesAffinityDigestChain(input, instructions json.RawMessage) []string {
+	var items []json.RawMessage
+	if err := json.Unmarshal(input, &items); err != nil {
+		var text string
+		if json.Unmarshal(input, &text) != nil || text == "" {
+			return nil
+		}
+		item, _ := json.Marshal(struct {
+			Role    string `json:"role"`
+			Content []any  `json:"content"`
+		}{"user", []any{map[string]string{"type": "input_text", "text": text}}})
+		items = []json.RawMessage{item}
+	}
+	prev := hashCodexDigestSegment("responses", canonicalCodexDigestJSON(instructions))
+	for _, raw := range items {
+		var item struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(raw, &item) != nil {
+			return nil
+		}
+		if item.Role == "user" {
+			var text string
+			if json.Unmarshal(item.Content, &text) == nil {
+				normalized, _ := json.Marshal(struct {
+					Role    string `json:"role"`
+					Content []any  `json:"content"`
+				}{"user", []any{map[string]string{"type": "input_text", "text": text}}})
+				raw = normalized
+			}
+		}
+		prev = hashCodexDigestSegment(prev, canonicalCodexDigestJSON(raw))
+		if item.Role == "user" {
 			return []string{prev}
 		}
 	}

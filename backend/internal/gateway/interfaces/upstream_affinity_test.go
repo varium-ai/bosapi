@@ -247,3 +247,81 @@ func TestUpstreamAffinityNativeProtocolFields(t *testing.T) {
 		t.Fatal("unexpected Claude headers")
 	}
 }
+
+func TestResponsesAffinityNormalizesStringAndArrayInput(t *testing.T) {
+	stringInput := []byte(`{"instructions":"system","input":"hello"}`)
+	arrayText := []byte(`{"instructions":"system","input":[{"role":"user","content":"hello"},{"role":"assistant","content":"answer"}]}`)
+	arrayBlock := []byte(`{"instructions":"system","input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]},{"role":"assistant","content":[{"type":"output_text","text":"answer"}]}]}`)
+	want := upstreamAffinityDigestChain(stringInput)
+	for _, payload := range [][]byte{arrayText, arrayBlock} {
+		if got := upstreamAffinityDigestChain(payload); len(got) != 1 || len(want) != 1 || got[0] != want[0] {
+			t.Fatalf("Responses seed changed: %q != %q", got, want)
+		}
+	}
+}
+
+func TestCodexAffinityUsesCapturedSourceForMappingAndTurnState(t *testing.T) {
+	a := &app{}
+	p := provider{ID: 4, Type: "oauth"}
+	key := apiKey{ID: 9, OrgID: 3, Hash: "key-hash"}
+	makeRequest := func(id string) *http.Request {
+		r := affinityTestRequest(key)
+		r.Header.Set("X-Session-Id", id)
+		return r.WithContext(context.WithValue(r.Context(), upstreamAffinityRequestKey{}, "session:"+id))
+	}
+	first, second := makeRequest("conversation-a"), makeRequest("conversation-b")
+	h1, h2 := make(http.Header), make(http.Header)
+	source1 := a.prepareCodexUpstreamHeaders(first.Context(), h1, first, p, "", digest("same first message"))
+	source2 := a.prepareCodexUpstreamHeaders(second.Context(), h2, second, p, "", digest("same first message"))
+	if source1 != "session:conversation-a" || source2 != "session:conversation-b" || h1.Get("session_id") == h2.Get("session_id") {
+		t.Fatalf("explicit Codex source ignored: %q %q", source1, source2)
+	}
+	if codexTurnStateStorageKey(key, source1) == codexTurnStateStorageKey(key, source2) {
+		t.Fatal("turn-state storage merged independent sessions")
+	}
+}
+
+func TestClaudeOAuthMetadataUsesCapturedAffinitySource(t *testing.T) {
+	p := provider{ID: 2, Type: "oauth", Platform: "anthropic", APIFormat: "anthropic_messages", AccountID: "account"}
+	key := apiKey{ID: 22, OrgID: 7}
+	payload := []byte(`{"model":"claude-test","max_tokens":12,"messages":[{"role":"user","content":"same first message"}]}`)
+	makeRequest := func(id string) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
+		r = r.WithContext(context.WithValue(r.Context(), gatewayAPIKeyRequestKey{}, key))
+		return r.WithContext(context.WithValue(r.Context(), upstreamAffinityRequestKey{}, "session:"+id))
+	}
+	sessionID := func(raw []byte) string {
+		var body struct {
+			Metadata struct {
+				UserID string `json:"user_id"`
+			} `json:"metadata"`
+		}
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		var identity struct {
+			SessionID string `json:"session_id"`
+		}
+		if err := json.Unmarshal([]byte(body.Metadata.UserID), &identity); err != nil {
+			t.Fatal(err)
+		}
+		return identity.SessionID
+	}
+	a, _, err := prepareAnthropicOAuth(makeRequest("conversation-a"), p, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := prepareAnthropicOAuth(makeRequest("conversation-b"), p, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sessionID(a) == sessionID(b) {
+		t.Fatal("Claude metadata merged explicit sessions")
+	}
+	headers := make(http.Header)
+	headers.Set("session_id", "opaque")
+	applyClaudeAffinityHeader(headers, p, a)
+	if headers.Get("X-Claude-Code-Session-Id") != sessionID(a) {
+		t.Fatal("Claude header and metadata session diverged")
+	}
+}

@@ -77,7 +77,13 @@ func prepareAnthropicOAuth(r *http.Request, p provider, payload []byte) ([]byte,
 			break
 		}
 	}
-	seed, _ := json.Marshal([]any{fmt.Sprintf("%x", client), callerID, string(first)})
+	sessionSeed := string(first)
+	if r != nil {
+		if captured, _ := r.Context().Value(upstreamAffinityRequestKey{}).(string); captured != "" {
+			sessionSeed = captured
+		}
+	}
+	seed, _ := json.Marshal([]any{fmt.Sprintf("%x", client), callerID, sessionSeed})
 	session := sha256.Sum256(seed)
 	sessionID := claudeUUID(session[:16])
 	identity, _ := json.Marshal(map[string]string{"device_id": fmt.Sprintf("%x", client), "account_uuid": p.AccountID, "session_id": sessionID})

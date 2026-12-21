@@ -264,6 +264,9 @@ func (a *app) saveCodexTurnState(_ context.Context, key apiKey, p provider, sess
 func (a *app) prepareCodexUpstreamHeaders(ctx context.Context, dst http.Header, r *http.Request, p provider, promptCacheKey, digestPrefix string) string {
 	key := requestAPIKeyFromContext(r)
 	sessionSource := codexSessionSource(r, promptCacheKey, digestPrefix)
+	if captured, _ := ctx.Value(upstreamAffinityRequestKey{}).(string); captured != "" {
+		sessionSource = captured
+	}
 	if sessionSource != "" {
 		dst.Set("session_id", codexMappedSessionID(p, key, sessionSource))
 	}
