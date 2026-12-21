@@ -263,6 +263,13 @@ func (a *app) nativeRoundTrip(r *http.Request, p provider, path string, payload 
 	geminiOAuth := codeAssistSubscription(p)
 	codeAssist := geminiOAuth && !strings.HasSuffix(path, ":countTokens")
 	if geminiOAuth {
+		if codeAssist {
+			var affinityErr error
+			payload, affinityErr = antigravityAffinityPayload(r.Context(), p, path, payload)
+			if affinityErr != nil {
+				return nil, func() {}, affinityErr
+			}
+		}
 		endpoint, payload, err = geminiSubscriptionRequest(p, path, payload)
 	}
 	claudeOAuth := anthropicOAuthMessages(p, path)

@@ -46,6 +46,7 @@ func (a *app) responsesWebSocket(w http.ResponseWriter, r *http.Request, p provi
 			a.captureCodexTurnState(r.Context(), w, r, p, res, sessionSource, true)
 		}
 	}
+	applyUpstreamAffinity(r.Context(), headers, p)
 	a.bridgeWebSocketWithDialHook(w, r, target, headers, onDial)
 }
 
