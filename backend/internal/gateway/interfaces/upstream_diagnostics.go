@@ -25,6 +25,8 @@ import (
 // may contain prompts or credentials and must never be included in diagnostics.
 func (a *app) doUpstream(client *http.Client, req *http.Request, p provider, payload []byte, timeout time.Duration) (*http.Response, error) {
 	ctx := req.Context()
+	applyUpstreamAffinity(ctx, req.Header, p)
+	applyClaudeAffinityHeader(req.Header, p, payload)
 	start := time.Now()
 	var fields struct {
 		Model  string `json:"model"`
