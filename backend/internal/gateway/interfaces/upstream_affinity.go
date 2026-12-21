@@ -174,12 +174,20 @@ func responsesAffinityDigestChain(input, instructions json.RawMessage) []string 
 			return nil
 		}
 		if item.Role == "user" {
+			var fields map[string]json.RawMessage
+			if json.Unmarshal(raw, &fields) != nil {
+				return nil
+			}
+			var messageType string
+			if json.Unmarshal(fields["type"], &messageType) == nil && messageType == "message" {
+				delete(fields, "type")
+			}
 			var text string
 			if json.Unmarshal(item.Content, &text) == nil {
-				normalized, _ := json.Marshal(struct {
-					Role    string `json:"role"`
-					Content []any  `json:"content"`
-				}{"user", []any{map[string]string{"type": "input_text", "text": text}}})
+				content, _ := json.Marshal([]any{map[string]string{"type": "input_text", "text": text}})
+				fields["content"] = content
+			}
+			if normalized, err := json.Marshal(fields); err == nil {
 				raw = normalized
 			}
 		}

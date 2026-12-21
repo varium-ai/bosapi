@@ -252,8 +252,10 @@ func TestResponsesAffinityNormalizesStringAndArrayInput(t *testing.T) {
 	stringInput := []byte(`{"instructions":"system","input":"hello"}`)
 	arrayText := []byte(`{"instructions":"system","input":[{"role":"user","content":"hello"},{"role":"assistant","content":"answer"}]}`)
 	arrayBlock := []byte(`{"instructions":"system","input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]},{"role":"assistant","content":[{"type":"output_text","text":"answer"}]}]}`)
+	typedMessage := []byte(`{"instructions":"system","input":[{"type":"message","role":"user","content":"hello"},{"type":"message","role":"assistant","content":"answer"}]}`)
+	typedBlock := []byte(`{"instructions":"system","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	want := upstreamAffinityDigestChain(stringInput)
-	for _, payload := range [][]byte{arrayText, arrayBlock} {
+	for _, payload := range [][]byte{arrayText, arrayBlock, typedMessage, typedBlock} {
 		if got := upstreamAffinityDigestChain(payload); len(got) != 1 || len(want) != 1 || got[0] != want[0] {
 			t.Fatalf("Responses seed changed: %q != %q", got, want)
 		}
