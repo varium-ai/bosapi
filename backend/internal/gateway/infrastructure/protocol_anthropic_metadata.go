@@ -1,5 +1,37 @@
 package infrastructure
 
+// stripAnthropicRequestCitations removes provenance annotations from text
+// blocks in replayed Anthropic histories before conversion to Chat. Chat has
+// no equivalent for citations, so preserve the text itself and ignore the
+// metadata for client compatibility.
+func stripAnthropicRequestCitations(root map[string]any) {
+	stripAnthropicCitationBlocks(root["system"])
+	messages, _ := root["messages"].([]any)
+	for _, entry := range messages {
+		message, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		stripAnthropicCitationBlocks(message["content"])
+	}
+}
+
+func stripAnthropicCitationBlocks(value any) {
+	blocks, _ := value.([]any)
+	for _, entry := range blocks {
+		block, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		switch block["type"] {
+		case "text":
+			delete(block, "citations")
+		case "tool_result":
+			stripAnthropicCitationBlocks(block["content"])
+		}
+	}
+}
+
 // ValidateAnthropicRelayBlockMetadata validates fields shared by JSON replies
 // and SSE block starts. Required content values are checked by each adapter.
 // Only metadata with no additional Chat semantics can be omitted: empty
