@@ -38,6 +38,7 @@ func (a *app) codexChat(w http.ResponseWriter, r *http.Request, p provider) {
 	if mapped := p.ModelMapping[q.Model]; mapped != "" {
 		q.Model = mapped
 	}
+	q.ReasoningEffort = a.resolveModelReasoningEffort(r.Context(), p, q.Model, q.ReasoningEffort)
 	if tier := q.ServiceTier; tier != "" && !gatewayinfra.CodexServesServiceTier(tier) {
 		logging.Printf(r.Context(), "WARN", "gateway.conversion.service_tier_dropped", "provider_id=%d source_protocol=chat target_protocol=openai_responses param=service_tier requested_tier=%s action=dropped", p.ID, tier)
 	}

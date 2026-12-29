@@ -402,6 +402,9 @@ func (a *app) crossProtocolStream(w http.ResponseWriter, r *http.Request, body i
 		renderer.reply.ObserveUsage(root, target)
 		observeUsageValue(upstreamUsage, root, "cross_protocol_usage")
 		if target == "openai_chat" || target == "" {
+			if source == "responses" {
+				observeResponsesChatFinish(r, root)
+			}
 			return chat.handle(root)
 		}
 		if target == "gemini" {

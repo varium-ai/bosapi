@@ -134,6 +134,11 @@ func (a *app) crossProtocolAPI(w http.ResponseWriter, r *http.Request, p provide
 	if target := p.ModelMapping[q.Model]; target != "" {
 		q.Model = target
 	}
+	if source == "responses" {
+		if effort, ok := q.Controls["reasoning_effort"].(string); ok {
+			q.Controls["reasoning_effort"] = a.resolveModelReasoningEffort(r.Context(), p, q.Model, effort)
+		}
+	}
 	if p.APIFormat == "gemini" && !validGeminiModel(q.Model) {
 		recordGatewayFailure(r, "provider_configuration", errorcode.InvalidProvider, "model_mapping", "mapped model is invalid for Gemini")
 		fail(w, 502, errorcode.InvalidProvider)
@@ -218,6 +223,9 @@ func (a *app) crossProtocolAPI(w http.ResponseWriter, r *http.Request, p provide
 		return
 	}
 	if value, err := gatewayinfra.DecodeProtocolJSON(raw); err == nil {
+		if source == "responses" {
+			observeResponsesChatFinish(r, value)
+		}
 		if p.APIFormat != "openai_chat" && p.APIFormat != "" || gatewayinfra.ValidateChatRelayUsage(value) == nil {
 			observeUsageValue(usageState(r), value, "response.completed")
 		}

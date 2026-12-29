@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 
 	"bosapi/backend/internal/platform/upstreamurl"
@@ -36,6 +38,34 @@ type ModelCatalogRepository struct{ database *gorm.DB }
 
 func NewModelCatalogRepository(database *gorm.DB) *ModelCatalogRepository {
 	return &ModelCatalogRepository{database: database}
+}
+
+// ModelEfforts is the optional reasoning configuration of one upstream model.
+type ModelEfforts struct {
+	Efforts []string `json:"reasoning_efforts"`
+	Default string   `json:"default_reasoning_effort"`
+}
+
+func (repository *ModelCatalogRepository) ModelEfforts(ctx context.Context, providerID uint64, model string) (ModelEfforts, error) {
+	if repository.database == nil || providerID == 0 || model == "" {
+		return ModelEfforts{}, nil
+	}
+	var row struct{ CapabilitiesJSON []byte }
+	err := repository.database.WithContext(ctx).Table("provider_models").
+		Select("capabilities_json").
+		Where("account_id = ? AND model_name = ? AND status = ?", providerID, model, "active").
+		Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ModelEfforts{}, nil
+	}
+	if err != nil || len(row.CapabilitiesJSON) == 0 {
+		return ModelEfforts{}, err
+	}
+	var config ModelEfforts
+	if err := json.Unmarshal(row.CapabilitiesJSON, &config); err != nil {
+		return ModelEfforts{}, err
+	}
+	return config, nil
 }
 
 // ListAvailableModels includes explicitly assigned channels.
