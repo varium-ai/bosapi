@@ -128,21 +128,49 @@ func setGatewayUnknownResponsesEventDiagnostic(ctx context.Context, frame int, e
 	if frame < 1 {
 		frame = 1
 	}
-	if len(eventType) == 0 || len(eventType) > 96 {
-		eventType = "unknown"
-	} else {
-		for _, char := range eventType {
-			if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '.' || char == '_' || char == '-' {
-				continue
-			}
-			eventType = "unknown"
-			break
-		}
-	}
-	summary := fmt.Sprintf("stream_frame=%d stream_event=\"unknown\" stream_event_type=%q", frame, eventType)
+	summary := fmt.Sprintf("stream_frame=%d stream_event=\"unknown\" stream_event_type=%q", frame, diagnosticToken(eventType))
 	state.mu.Lock()
 	state.stream = summary
 	state.mu.Unlock()
+}
+
+func diagnosticToken(value string) string {
+	if len(value) == 0 || len(value) > 96 {
+		return "unknown"
+	}
+	for _, char := range value {
+		if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '.' || char == '_' || char == '-' {
+			continue
+		}
+		return "unknown"
+	}
+	return value
+}
+
+// Preserve the upstream finish reason across trailing usage and [DONE] frames.
+// Incomplete Responses are valid outcomes, so this is not a gateway failure.
+func observeResponsesChatFinish(r *http.Request, root map[string]any) {
+	choices, _ := root["choices"].([]any)
+	if len(choices) != 1 {
+		return
+	}
+	choice, _ := choices[0].(map[string]any)
+	reason, _ := choice["finish_reason"].(string)
+	if reason == "" || reason == "stop" || reason == "tool_calls" {
+		return
+	}
+	ctx := r.Context()
+	if state, _ := ctx.Value(upstreamDiagnosticKey{}).(*upstreamDiagnosticState); state != nil {
+		p, _ := ctx.Value(gatewayProviderRequestKey{}).(provider)
+		reason = diagnosticToken(reason)
+		if secret := requestSecret(r); secret != "" {
+			reason = strings.ReplaceAll(reason, secret, "[REDACTED]")
+		}
+		reason = safeUpstreamDiagnostic(reason, p)
+		state.mu.Lock()
+		state.summary += fmt.Sprintf(" upstream_finish_reason=%q", reason)
+		state.mu.Unlock()
+	}
 }
 
 func recordResponseReadFailure(r *http.Request, param string, err error) errorcode.Code {

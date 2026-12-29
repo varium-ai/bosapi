@@ -220,9 +220,12 @@ func ChatRelayStop(reason string, tools bool) (string, error) {
 	return "", conversionError("response.finish_reason", "unsupported or incomplete Chat finish reason")
 }
 
-// ResponsesChatRelayStop tolerates Chat providers that end a tool turn with
-// stop. Callers must validate every invocation before emitting a tool item.
+// Responses can represent incomplete turns. Only a normalized tool_calls
+// finish permits callers to validate and release the buffered invocations.
 func ResponsesChatRelayStop(reason string, tools bool) (string, error) {
+	if reason == "length" || reason == "content_filter" {
+		return reason, nil
+	}
 	if reason == "stop" && tools {
 		return "tool_calls", nil
 	}
@@ -389,27 +392,33 @@ func parseChatReply(raw []byte, id string, finish func(string, bool) (string, er
 		return reply, err
 	}
 	reply.Blocks = append(reply.Blocks, blocks...)
-	calls, err := ChatRelayToolCalls(message["tool_calls"])
-	if err != nil {
-		return reply, err
-	}
-	reply.Blocks = append(reply.Blocks, calls...)
 	if value, ok := root["id"].(string); ok && value != "" {
 		reply.ID = value
 	}
 	reply.ObserveUsage(root, "openai_chat")
+	calls, err := chatToolCallList(message["tool_calls"])
+	if err != nil {
+		return reply, err
+	}
 	reason, _ := choice["finish_reason"].(string)
 	reply.Stop, err = finish(reason, len(calls) > 0)
-	return reply, err
+	if err != nil || reply.Stop != "tool_calls" {
+		return reply, err
+	}
+	// A truncated call may end mid-argument. Only parse complete tool turns.
+	tools, err := parseChatToolCalls(calls)
+	if err != nil {
+		return reply, err
+	}
+	reply.Blocks = append(reply.Blocks, tools...)
+	return reply, nil
 }
 
 func ParseChatReplyForResponses(raw []byte, id string) (RelayReply, error) {
 	return parseChatReply(raw, id, ResponsesChatRelayStop)
 }
 
-// ChatRelayToolCalls shares invocation validation between JSON and assembled SSE
-// calls so duplicate IDs or malformed arguments cannot bypass delivery checks.
-func ChatRelayToolCalls(value any) ([]RelayBlock, error) {
+func chatToolCallList(value any) ([]any, error) {
 	if value == nil {
 		return nil, nil
 	}
@@ -417,6 +426,20 @@ func ChatRelayToolCalls(value any) ([]RelayBlock, error) {
 	if !ok || len(calls) > 128 {
 		return nil, conversionError("response.tool_calls", "expected at most 128 function calls")
 	}
+	return calls, nil
+}
+
+// ChatRelayToolCalls shares invocation validation between JSON and assembled SSE
+// calls so duplicate IDs or malformed arguments cannot bypass delivery checks.
+func ChatRelayToolCalls(value any) ([]RelayBlock, error) {
+	calls, err := chatToolCallList(value)
+	if err != nil || calls == nil {
+		return nil, err
+	}
+	return parseChatToolCalls(calls)
+}
+
+func parseChatToolCalls(calls []any) ([]RelayBlock, error) {
 	blocks := make([]RelayBlock, 0, len(calls))
 	seen := map[string]bool{}
 	for _, value := range calls {

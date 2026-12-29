@@ -178,6 +178,20 @@ func (stream *chatStreamRelay) finish(reason string) error {
 	if err != nil {
 		return err
 	}
+	// Discard the entire batch on an incomplete turn, including any parallel
+	// call that happened to finish before the truncated one. Still read usage.
+	if stop == "tool_calls" {
+		if err := stream.emitToolCalls(); err != nil {
+			return err
+		}
+	}
+	stream.calls = nil
+	stream.renderer.reply.Stop = stop
+	stream.finished = true
+	return nil
+}
+
+func (stream *chatStreamRelay) emitToolCalls() error {
 	// Validate all parallel calls before releasing any executable content.
 	blocks, err := stream.toolBlocks()
 	if err != nil {
@@ -199,8 +213,6 @@ func (stream *chatStreamRelay) finish(reason string) error {
 			return err
 		}
 	}
-	stream.renderer.reply.Stop = stop
-	stream.finished = true
 	return nil
 }
 

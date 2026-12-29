@@ -328,6 +328,9 @@ func (a *app) proxyAPI(w http.ResponseWriter, r *http.Request, p provider, path 
 		if p.ModelMapping != nil {
 			payload = rewriteModelInJSON(payload, p.ModelMapping)
 		}
+		if path == "/chat/completions" {
+			payload = a.rewriteChatReasoningEffort(r.Context(), p, payload)
+		}
 		payload = rewriteQwenReasoningEffort(payload, path)
 		payload = requestChatStreamUsage(payload, path)
 	}

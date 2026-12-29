@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -177,14 +178,20 @@ func TestResponsesChatBridgeStatelessStoreAndToolStop(t *testing.T) {
 		name, reason      string
 		stream, malformed bool
 		wantTool          bool
+		incompleteReason  string
 	}{
 		{name: "json", reason: "stop", wantTool: true},
 		{name: "sse", reason: "stop", stream: true, wantTool: true},
 		{name: "invalid_arguments", reason: "stop", stream: true, malformed: true},
-		{name: "token_limit", reason: "length", stream: true},
-		{name: "filtered", reason: "content_filter", stream: true},
+		{name: "invalid_json_arguments", reason: "tool_calls", malformed: true},
+		{name: "unknown_finish", reason: "future", stream: true},
+		{name: "token_limit", reason: "length", stream: true, malformed: true, incompleteReason: "max_output_tokens"},
+		{name: "filtered", reason: "content_filter", stream: true, incompleteReason: "content_filter"},
+		{name: "json_token_limit", reason: "length", incompleteReason: "max_output_tokens"},
+		{name: "json_filtered", reason: "content_filter", malformed: true, incompleteReason: "content_filter"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			logs := captureUpstreamLogs(t)
 			a, key := crossTestApp(t, "openai_chat")
 			body := `{"model":"alias","store":true,"input":[{"role":"user","content":"hello"}],"tools":[{"type":"function","name":"read","parameters":{"type":"object"}}]}`
 			response, contentType := crossOpenAIResponse, "application/json"
@@ -195,6 +202,14 @@ func TestResponsesChatBridgeStatelessStoreAndToolStop(t *testing.T) {
 			response = strings.Replace(response, `"finish_reason":"tool_calls"`, `"finish_reason":"`+tc.reason+`"`, 1)
 			if tc.malformed {
 				response = strings.Replace(response, `9007199254740993}`, `9007199254740993`, 1)
+			}
+			if tc.incompleteReason != "" && tc.malformed {
+				// A complete parallel call must also be withheld if the turn is truncated.
+				call := `{"id":"call_parallel","type":"function","function":{"name":"read","arguments":"{}"}}`
+				if tc.stream {
+					call = `{"index":1,` + call[1:]
+				}
+				response = strings.Replace(response, `"tool_calls":[`, `"tool_calls":[`+call+",", 1)
 			}
 			calls := 0
 			a.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
@@ -213,13 +228,58 @@ func TestResponsesChatBridgeStatelessStoreAndToolStop(t *testing.T) {
 			if calls != 1 || tc.wantTool != strings.Contains(out, `"type":"function_call"`) {
 				t.Fatalf("calls=%d status=%d body=%s", calls, w.Code, out)
 			}
-			if tc.wantTool && (w.Code != http.StatusOK || !strings.Contains(out, `"status":"completed"`) || !strings.Contains(out, "9007199254740993")) {
-				t.Fatalf("tool turn did not complete: %s", out)
+			if tc.wantTool {
+				if w.Code != http.StatusOK || !strings.Contains(out, `"status":"completed"`) || !strings.Contains(out, "9007199254740993") {
+					t.Fatalf("tool turn did not complete: %s", out)
+				}
+				return
 			}
-			if !tc.wantTool && (!strings.Contains(out, "unsupported_upstream_feature") || strings.Contains(out, "event: response.completed")) {
-				t.Fatalf("invalid tool turn was not rejected: %s", out)
+			for _, forbidden := range []string{"function_call", "call_new", "call_parallel", "9007199254740993", "event: response.completed"} {
+				if strings.Contains(out, forbidden) {
+					t.Fatalf("unexpected %q on unfinished turn: %s", forbidden, out)
+				}
+			}
+			line := completedDiagnostic(t, logs.String())
+			if tc.incompleteReason == "" {
+				if !strings.Contains(out, "unsupported_upstream_feature") || !strings.Contains(line, "result_status=502") {
+					t.Fatalf("invalid tool turn was not rejected: %s", out)
+				}
+				if tc.reason == "future" && !strings.Contains(line, `upstream_finish_reason="future"`) {
+					t.Fatal("unknown finish reason missing from diagnostics")
+				}
+				return
+			}
+			if w.Code != http.StatusOK || !strings.Contains(line, "result_status=200") || !strings.Contains(line, `upstream_finish_reason="`+tc.reason+`"`) {
+				t.Fatalf("wrong incomplete turn diagnostics: %s", line)
+			}
+			for _, want := range []string{`"status":"incomplete"`, `"incomplete_details":{"reason":"` + tc.incompleteReason + `"}`, `"text":"hello"`, `"total_tokens":24`} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("incomplete turn missing %s: %s", want, out)
+				}
+			}
+			if tc.stream && (strings.Count(out, "event: response.incomplete\n") != 1 || strings.Contains(out, "event: error")) {
+				t.Fatalf("wrong terminal event: %s", out)
 			}
 		})
+	}
+}
+
+func TestResponsesChatFinishDiagnostics(t *testing.T) {
+	for reason, want := range map[string]string{
+		"future":                "future",
+		"unknown\nfield":        "unknown",
+		strings.Repeat("x", 97): "unknown",
+		"caller-secret":         "[REDACTED]",
+		"upstream-secret":       "[REDACTED]",
+	} {
+		r := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+		r.Header.Set("Authorization", "Bearer caller-secret")
+		r = withGatewayProvider(r, provider{APIKey: "upstream-secret"})
+		ctx := context.WithValue(r.Context(), upstreamDiagnosticKey{}, &upstreamDiagnosticState{})
+		observeResponsesChatFinish(r.WithContext(ctx), map[string]any{"choices": []any{map[string]any{"finish_reason": reason}}})
+		if got := upstreamDiagnosticSummary(ctx); got != ` upstream_finish_reason="`+want+`"` {
+			t.Fatalf("unexpected diagnostic: %q", got)
+		}
 	}
 }
 
