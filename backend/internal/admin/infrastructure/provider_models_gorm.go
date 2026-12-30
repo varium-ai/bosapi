@@ -3,9 +3,11 @@ package infrastructure
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"bosapi/backend/internal/admin/domain"
+	"bosapi/backend/internal/platform/reasoningmapping"
 	"gorm.io/gorm"
 )
 
@@ -67,7 +69,20 @@ func (repository *ProviderModelRepository) UpsertProviderModels(ctx context.Cont
 		now := time.Now().UTC()
 		seen := make([]string, 0, len(models))
 		for _, model := range models {
-			capabilities, err := json.Marshal(model.Capabilities)
+			var existing map[string]any
+			var record providerModelRecord
+			if err := transaction.Where("account_id = ? AND model_name = ?", providerID, model.ModelName).Take(&record).Error; err == nil && record.CapabilitiesJSON != "" {
+				if err := json.Unmarshal([]byte(record.CapabilitiesJSON), &existing); err != nil {
+					return err
+				}
+			} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			merged, err := mergeDiscoveredCapabilities(existing, model.Capabilities)
+			if err != nil {
+				return err
+			}
+			capabilities, err := json.Marshal(merged)
 			if err != nil {
 				return err
 			}
@@ -101,6 +116,76 @@ func (repository *ProviderModelRepository) UpsertProviderModels(ctx context.Cont
 		}
 		return query.Update("status", "inactive").Error
 	})
+}
+
+// mergeDiscoveredCapabilities preserves manually configured effort fields when
+// the latest upstream discovery does not provide them explicitly.
+func mergeDiscoveredCapabilities(existing, discovered map[string]any) (map[string]any, error) {
+	if discovered == nil {
+		discovered = make(map[string]any)
+	}
+	merged := make(map[string]any, len(discovered))
+	for key, value := range discovered {
+		merged[key] = value
+	}
+	if existing != nil {
+		efforts, err := reasoningmapping.ParseModelEfforts(existing)
+		if err != nil {
+			return nil, err
+		}
+		if efforts.Present {
+			if _, explicit := discovered[reasoningmapping.CapabilityKeyEfforts]; !explicit {
+				if efforts.Efforts == nil {
+					efforts.Efforts = []string{}
+				}
+				merged[reasoningmapping.CapabilityKeyEfforts] = efforts.Efforts
+			}
+		}
+		if efforts.DefaultPresent {
+			if _, explicit := discovered[reasoningmapping.CapabilityKeyDefaultEffort]; !explicit {
+				merged[reasoningmapping.CapabilityKeyDefaultEffort] = efforts.Default
+			}
+		}
+		if budgets, present, err := reasoningmapping.ParseAnthropicThinkingBudgets(existing); err != nil {
+			return nil, err
+		} else if present {
+			if _, explicit := discovered[reasoningmapping.CapabilityKeyAnthropicThinkingBudgets]; !explicit {
+				budgetValues := make(map[string]any, len(budgets))
+				for effort, budget := range budgets {
+					budgetValues[effort] = budget
+				}
+				merged[reasoningmapping.CapabilityKeyAnthropicThinkingBudgets] = budgetValues
+			}
+		}
+		if efforts.Present && len(efforts.Efforts) > 0 {
+			merged[reasoningmapping.CapabilityKeyReasoning] = true
+		}
+	}
+	_, discoveredEfforts := discovered[reasoningmapping.CapabilityKeyEfforts]
+	_, discoveredDefault := discovered[reasoningmapping.CapabilityKeyDefaultEffort]
+	_, discoveredBudgets := discovered[reasoningmapping.CapabilityKeyAnthropicThinkingBudgets]
+	effortsStored := false
+	if existing != nil {
+		config, err := reasoningmapping.ParseModelEfforts(existing)
+		if err != nil {
+			return nil, err
+		}
+		effortsStored = config.Present
+	}
+	budgetsStored := false
+	if existing != nil {
+		_, present, err := reasoningmapping.ParseAnthropicThinkingBudgets(existing)
+		if err != nil {
+			return nil, err
+		}
+		budgetsStored = present
+	}
+	if discoveredEfforts || discoveredDefault || discoveredBudgets || effortsStored || budgetsStored {
+		if err := reasoningmapping.NormalizeModelCapabilities(merged); err != nil {
+			return nil, err
+		}
+	}
+	return merged, nil
 }
 
 // UpdateModelPricing updates individual model pricing and synchronizes to the provider's pricing JSON.

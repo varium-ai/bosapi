@@ -70,6 +70,9 @@ func TestSubscriptionAccountAndCatalogRollbackTogether(t *testing.T) {
 				mock.ExpectExec("UPDATE `accounts`").WillReturnResult(sqlmock.NewResult(0, 1))
 				mock.ExpectQuery("SELECT \\* FROM `accounts`").WillReturnRows(sqlmock.NewRows([]string{"id", "platform", "account_type"}).AddRow(7, "anthropic", "oauth"))
 			}
+			mock.ExpectQuery("SELECT \\* FROM `provider_models` WHERE account_id = \\? AND model_name = \\?").
+				WithArgs(uint64(7), "claude-test", 1).
+				WillReturnRows(sqlmock.NewRows([]string{"id"}))
 			mock.ExpectExec("UPDATE `provider_models`").WillReturnError(catalogFailure)
 			mock.ExpectRollback()
 			repository := NewProviderRepository(db)

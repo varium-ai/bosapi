@@ -7,6 +7,12 @@ converts signed and redacted response blocks into `reasoning_content` plus the
 `anthropic_thinking` history extension. See the [gateway protocol guide](../interfaces/README.md)
 for the JSON/SSE client contract and tool-continuation requirements. History
 restoration accepts only thinking blocks and retains normal tool validation.
+Model capability `anthropic_thinking_budget_tokens` may override effort to
+standard thinking budgets. The valid effort is preserved in
+`output_config.effort`; unknown hints use `high`. Zero disables one effort,
+positive budgets use a minimum of 1024, and an omitted effort falls back to
+adaptive thinking. A budget that meets or exceeds the caller's output limit is
+capped below that limit without changing it.
 
 Messages requests routed to an OpenAI Chat provider support `output_config.format`
 with `type: "json_schema"` and an object-valued `schema`. The adapter preserves the
