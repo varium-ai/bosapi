@@ -96,6 +96,11 @@ func (a *app) crossProtocolAPI(w http.ResponseWriter, r *http.Request, p provide
 		}
 		q, err = gatewayinfra.ParseResponsesForChat(raw)
 	} else {
+		raw, err = a.mapAnthropicReasoningEffort(r.Context(), p, raw)
+		if err != nil {
+			crossFailure(w, r, source, 400, errorcode.UnsupportedConversion, err)
+			return
+		}
 		q, err = gatewayinfra.ParseRelayRequest(raw, source, p.APIFormat)
 	}
 	if err != nil {

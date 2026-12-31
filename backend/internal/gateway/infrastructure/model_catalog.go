@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"bosapi/backend/internal/platform/reasoningmapping"
 	"bosapi/backend/internal/platform/upstreamurl"
 
 	"gorm.io/gorm"
@@ -40,32 +41,12 @@ func NewModelCatalogRepository(database *gorm.DB) *ModelCatalogRepository {
 	return &ModelCatalogRepository{database: database}
 }
 
-// ModelEfforts is the optional reasoning configuration of one upstream model.
-type ModelEfforts struct {
-	Efforts []string `json:"reasoning_efforts"`
-	Default string   `json:"default_reasoning_effort"`
-}
-
-func (repository *ModelCatalogRepository) ModelEfforts(ctx context.Context, providerID uint64, model string) (ModelEfforts, error) {
-	if repository.database == nil || providerID == 0 || model == "" {
-		return ModelEfforts{}, nil
+func (repository *ModelCatalogRepository) ModelEfforts(ctx context.Context, providerID uint64, model string) (reasoningmapping.ModelEfforts, error) {
+	capabilities, err := repository.ModelCapabilities(ctx, providerID, model)
+	if err != nil {
+		return reasoningmapping.ModelEfforts{}, err
 	}
-	var row struct{ CapabilitiesJSON []byte }
-	err := repository.database.WithContext(ctx).Table("provider_models").
-		Select("capabilities_json").
-		Where("account_id = ? AND model_name = ? AND status = ?", providerID, model, "active").
-		Take(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return ModelEfforts{}, nil
-	}
-	if err != nil || len(row.CapabilitiesJSON) == 0 {
-		return ModelEfforts{}, err
-	}
-	var config ModelEfforts
-	if err := json.Unmarshal(row.CapabilitiesJSON, &config); err != nil {
-		return ModelEfforts{}, err
-	}
-	return config, nil
+	return reasoningmapping.ParseModelEfforts(capabilities)
 }
 
 // ListAvailableModels includes explicitly assigned channels.
@@ -73,6 +54,34 @@ func (repository *ModelCatalogRepository) ListAvailableModels(ctx context.Contex
 	return repository.ListAvailableModelsForKey(ctx, organizationID, nil, nil, formats...)
 }
 
+// ModelCapabilities reads raw model capabilities for one provider/model pair.
+// Missing rows are reported as an absent configuration.
+func (repository *ModelCatalogRepository) ModelCapabilities(ctx context.Context, providerID uint64, model string) (map[string]any, error) {
+	if repository == nil || repository.database == nil || providerID == 0 || model == "" {
+		return nil, nil
+	}
+	var row struct{ CapabilitiesJSON []byte }
+	err := repository.database.WithContext(ctx).Table("provider_models").
+		Select("capabilities_json").
+		Where("account_id = ? AND model_name = ? AND status = ?", providerID, model, "active").
+		Take(&row).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if len(row.CapabilitiesJSON) == 0 {
+		return nil, nil
+	}
+	var capabilities map[string]any
+	if err := json.Unmarshal(row.CapabilitiesJSON, &capabilities); err != nil {
+		return nil, err
+	}
+	return capabilities, nil
+}
+
+// ListAvailableModelsForKey reads the catalog visible to one API key.
 func (repository *ModelCatalogRepository) ListAvailableModelsForKey(ctx context.Context, organizationID uint64, providers []uint64, models []string, formats ...string) ([]AvailableModel, error) {
 	items := make([]AvailableModel, 0)
 	if organizationID == 0 {

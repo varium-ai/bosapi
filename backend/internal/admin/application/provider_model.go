@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"bosapi/backend/internal/admin/domain"
+	"bosapi/backend/internal/platform/reasoningmapping"
 )
 
 // ProviderModelService coordinates provider model catalog reads.
@@ -46,6 +47,11 @@ func (service *ProviderModelService) UpdatePricing(ctx context.Context, provider
 	}
 	if input.Status != "" && input.Status != "active" && input.Status != "inactive" {
 		return domain.ProviderModel{}, ErrInvalidProvider
+	}
+	if input.Capabilities != nil {
+		if err := reasoningmapping.NormalizeModelCapabilities(input.Capabilities); err != nil {
+			return domain.ProviderModel{}, fmt.Errorf("%w: %v", ErrInvalidProvider, err)
+		}
 	}
 	return service.repository.UpdateModelPricing(ctx, providerID, modelID, input.PriceInput, input.PriceOutput, input.PriceCacheRead, input.PriceCacheWrite, input.Status, input.Capabilities)
 }

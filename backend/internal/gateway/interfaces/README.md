@@ -122,6 +122,17 @@ budget, effort, and display settings; the upstream validates model-specific
 options. BOS never turns thinking off to make a conversion succeed. These
 extensions apply only to Chat -> Anthropic, not to Gemini conversion.
 
+OpenAI Chat `reasoning_effort` is mapped to Claude's protocol-specific thinking
+controls. Explicit `thinking` or `output_config` conflicts with the hint and is
+rejected. The mapped effort is preserved in `output_config.effort`; an
+unrecognized hint falls back to `high`. Model capability
+`anthropic_thinking_budget_tokens` maps an exact effort to standard
+`thinking.enabled`/`budget_tokens`; zero disables that effort, and positive
+budgets use Anthropic’s minimum of 1024. An effort without an exact budget, an
+unconfigured effort, or an absent budget table uses `thinking.adaptive`. If a
+configured budget meets or exceeds the caller's token limit, the budget is
+capped below that limit; the caller's Messages output limit is preserved.
+
 Anthropic thinking text is returned separately as Chat `reasoning_content` (or
 `delta.reasoning_content` in SSE). Signed and redacted thinking blocks are also
 returned in an `anthropic_thinking` array on the assistant message. Each item is

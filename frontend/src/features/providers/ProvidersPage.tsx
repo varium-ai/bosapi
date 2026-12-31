@@ -53,6 +53,10 @@ import { hasSubscriptionUsage, SubscriptionUsageDrawer } from './SubscriptionUsa
 
 const { Text } = Typography;
 
+const EFFORT_OPTIONS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map(
+  value => ({ value, label: value }),
+);
+
 const PLATFORM_DEFAULTS: Record<string, { base_url: string; api_format: string }> = {
   openai: { base_url: 'https://api.openai.com/v1', api_format: 'openai_chat' },
   anthropic: { base_url: 'https://api.anthropic.com', api_format: 'anthropic_messages' },
@@ -317,6 +321,11 @@ export const ProvidersPage: React.FC = () => {
   const [usageProvider, setUsageProvider] = useState<Provider | null>(null);
   const cancel = useDiscardChanges(form, () => setModalVisible(false));
   const [modelPriceForm] = Form.useForm();
+  const supportsReasoning = Form.useWatch('supports_reasoning', modelPriceForm);
+  const selectedReasoningEfforts = Form.useWatch('reasoning_efforts', modelPriceForm);
+  const defaultEffortOptions = (
+    Array.isArray(selectedReasoningEfforts) ? selectedReasoningEfforts : []
+  ).map(value => ({ value, label: value }));
   const currentUser = React.useMemo(() => {
     try {
       const raw = localStorage.getItem('user_info');
@@ -490,6 +499,37 @@ export const ProvidersPage: React.FC = () => {
       if (values.supports_tools !== undefined) caps.tools = Boolean(values.supports_tools);
       if (values.supports_reasoning !== undefined)
         caps.reasoning = Boolean(values.supports_reasoning);
+      if (values.supports_reasoning === false) {
+        caps.reasoning_efforts = [];
+        delete caps.default_reasoning_effort;
+        delete caps.anthropic_thinking_budget_tokens;
+      } else if (Array.isArray(values.reasoning_efforts)) {
+        caps.reasoning_efforts = values.reasoning_efforts
+          .map((value: unknown) => String(value).trim().toLowerCase())
+          .filter(Boolean);
+        if (!caps.reasoning_efforts.length) {
+          delete caps.default_reasoning_effort;
+        }
+      }
+      if (values.default_reasoning_effort) {
+        caps.default_reasoning_effort = String(values.default_reasoning_effort).toLowerCase();
+      } else {
+        delete caps.default_reasoning_effort;
+      }
+      if (Array.isArray(values.anthropic_thinking_budget_tokens)) {
+        const budgets: Record<string, number> = {};
+        for (const item of values.anthropic_thinking_budget_tokens) {
+          if (!item?.effort) continue;
+          budgets[String(item.effort)] = Number(item.budget_tokens || 0);
+        }
+        if (Object.keys(budgets).length) {
+          caps.anthropic_thinking_budget_tokens = budgets;
+        } else {
+          delete caps.anthropic_thinking_budget_tokens;
+        }
+      } else {
+        delete caps.anthropic_thinking_budget_tokens;
+      }
       if (values.max_input_tokens !== undefined)
         caps.max_input_tokens = Number(values.max_input_tokens);
 
@@ -2380,7 +2420,20 @@ export const ProvidersPage: React.FC = () => {
                       supports_video: Boolean(caps.video),
                       supports_tools: caps.tools !== undefined ? Boolean(caps.tools) : true,
                       supports_reasoning: Boolean(caps.reasoning),
+                      reasoning_efforts: Array.isArray(caps.reasoning_efforts)
+                        ? caps.reasoning_efforts.map(value => String(value).toLowerCase())
+                        : undefined,
+                      default_reasoning_effort:
+                        typeof caps.default_reasoning_effort === 'string'
+                          ? caps.default_reasoning_effort.toLowerCase()
+                          : undefined,
                       max_input_tokens: caps.max_input_tokens || 32000,
+                      anthropic_thinking_budget_tokens: Object.entries(
+                        caps.anthropic_thinking_budget_tokens || {},
+                      ).map(([effort, budget_tokens]) => ({
+                        effort,
+                        budget_tokens: Number(budget_tokens),
+                      })),
                     });
                     setModelPriceModalVisible(true);
                   }}
@@ -2570,6 +2623,177 @@ export const ProvidersPage: React.FC = () => {
               </Form.Item>
             </Col>
           </Row>
+          <Form.Item
+            name="reasoning_efforts"
+            label={t('providers.supported_reasoning_efforts', 'Supported Reasoning Efforts')}
+            rules={[
+              {
+                validator: (_, value) => {
+                  if (
+                    value !== undefined &&
+                    supportsReasoning &&
+                    Array.isArray(value) &&
+                    value.length === 0
+                  ) {
+                    return Promise.reject(
+                      new Error(
+                        t(
+                          'providers.reasoning_efforts_required',
+                          'Select at least one effort or disable reasoning',
+                        ),
+                      ),
+                    );
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ]}
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              disabled={supportsReasoning === false}
+              options={EFFORT_OPTIONS}
+              placeholder={t(
+                'providers.reasoning_efforts_unknown',
+                'Unknown — select levels to configure',
+              )}
+            />
+          </Form.Item>
+          <Form.Item
+            name="default_reasoning_effort"
+            label={t('providers.default_reasoning_effort', 'Default Reasoning Effort')}
+            rules={[
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value) return Promise.resolve();
+                  const efforts = getFieldValue('reasoning_efforts');
+                  if (Array.isArray(efforts) && efforts.includes(value)) return Promise.resolve();
+                  return Promise.reject(
+                    new Error(
+                      t('providers.default_reasoning_effort_invalid', 'Select a supported effort'),
+                    ),
+                  );
+                },
+              }),
+            ]}
+          >
+            <Select
+              allowClear
+              disabled={
+                supportsReasoning === false ||
+                !Array.isArray(selectedReasoningEfforts) ||
+                selectedReasoningEfforts.length === 0
+              }
+              options={defaultEffortOptions}
+              placeholder={t('providers.default_reasoning_effort_optional', 'Optional')}
+            />
+          </Form.Item>
+          {selectedProvider?.api_format === 'anthropic_messages' && supportsReasoning !== false && (
+            <Form.Item
+              label={t('providers.anthropic_thinking_budgets', 'Anthropic Thinking Budgets')}
+              tooltip={t(
+                'providers.anthropic_thinking_budgets_help',
+                'Optional effort token budgets. Leave empty to use adaptive thinking. Zero disables thinking for that effort.',
+              )}
+            >
+              <Form.List
+                name="anthropic_thinking_budget_tokens"
+                rules={[
+                  {
+                    validator: (_, rows: any[] = []) => {
+                      const seen = new Set<string>();
+                      for (const row of rows || []) {
+                        if (!row?.effort) {
+                          return Promise.reject(
+                            new Error(
+                              t('providers.anthropic_budget_effort_required', 'Select an effort'),
+                            ),
+                          );
+                        }
+                        if (seen.has(row.effort)) {
+                          return Promise.reject(
+                            new Error(
+                              t(
+                                'providers.anthropic_budget_effort_duplicate',
+                                'Each effort can be configured once',
+                              ),
+                            ),
+                          );
+                        }
+                        seen.add(row.effort);
+                        const budget = Number(row.budget_tokens ?? 0);
+                        if (!Number.isInteger(budget) || budget < 0) {
+                          return Promise.reject(
+                            new Error(
+                              t(
+                                'providers.anthropic_budget_invalid',
+                                'Enter a non-negative integer budget',
+                              ),
+                            ),
+                          );
+                        }
+                        if (budget > 0 && budget < 1024) {
+                          return Promise.reject(
+                            new Error(
+                              t(
+                                'providers.anthropic_budget_min',
+                                'Enabled thinking requires at least 1024 tokens',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                      return Promise.resolve();
+                    },
+                  },
+                ]}
+              >
+                {(fields, { add, remove }, { errors }) => (
+                  <>
+                    {fields.map(field => (
+                      <Space
+                        key={field.key}
+                        align="baseline"
+                        style={{ display: 'flex', marginBottom: 8 }}
+                      >
+                        <Form.Item name={[field.name, 'effort']} noStyle>
+                          <Select
+                            allowClear={false}
+                            style={{ width: 160 }}
+                            options={EFFORT_OPTIONS}
+                            placeholder={t('providers.anthropic_budget_effort', 'Effort')}
+                          />
+                        </Form.Item>
+                        <Form.Item name={[field.name, 'budget_tokens']} noStyle>
+                          <InputNumber
+                            min={0}
+                            precision={0}
+                            style={{ width: 180 }}
+                            placeholder={t('providers.anthropic_budget_tokens', 'Budget tokens')}
+                          />
+                        </Form.Item>
+                        <Button
+                          type="text"
+                          icon={<DeleteOutlined />}
+                          onClick={() => remove(field.name)}
+                        />
+                      </Space>
+                    ))}
+                    <Form.ErrorList errors={errors} />
+                    <Button
+                      type="dashed"
+                      icon={<PlusOutlined />}
+                      onClick={() => add({ budget_tokens: 1024 })}
+                      style={{ width: '100%' }}
+                    >
+                      {t('providers.anthropic_budget_add', 'Add Thinking Budget')}
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </Form.Item>
+          )}
           <Form.Item
             name="max_input_tokens"
             label={t('providers.cap_max_tokens_label', 'Context Length (Tokens)')}
