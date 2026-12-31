@@ -1,0 +1,43 @@
+# Services for .devcontainer/devcontainer.json. MySQL and Redis are disposable:
+# their data lives in tmpfs and is gone when the containers stop. Never point
+# the BOS_*_TEST_DSN variables at anything but these or another throwaway server.
+name: bosapi-devcontainer
+
+services:
+  workspace:
+    image: mcr.microsoft.com/devcontainers/go:2-1.26-trixie
+    command: sleep infinity
+    volumes:
+      - ../..:/workspaces:cached
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: bosapi-dev
+      MYSQL_DATABASE: bosapi_test
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=bosapi-dev mysql -h 127.0.0.1 -u root -Nse 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

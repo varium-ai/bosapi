@@ -1,0 +1,29 @@
+// Development container for GitHub Codespaces and VS Code Dev Containers.
+// The workspace container has Go (matching backend/go.mod), Node.js 22 and
+// pnpm (matching CI). Disposable MySQL 8.4 and Redis services run next to it
+// for the optional integration tests; see CONTRIBUTING.md.
+{
+  "name": "BOS API",
+  "dockerComposeFile": "docker-compose.devcontainer.yml",
+  "service": "workspace",
+  "runServices": ["workspace", "mysql", "redis"],
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "shutdownAction": "stopCompose",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22",
+      "pnpmVersion": "9.15.9"
+    }
+  },
+  "onCreateCommand": "command -v python3 >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends python3)",
+  "postCreateCommand": "cd frontend && pnpm install --frozen-lockfile && cd ../backend && go mod download",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "golang.go",
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode"
+      ]
+    }
+  }
+}
